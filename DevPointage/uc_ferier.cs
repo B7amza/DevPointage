@@ -165,7 +165,7 @@ namespace DevPointage
                 string query = "DELETE FROM JOUR_FERIE WHERE date_f = @date_f";
 
                 // استخدام SqlParameter الخاص بـ SQL Server بدلاً من SqliteParameter
-                var param = new SqlParameter("@date_f", dateStr);
+                var param = new SqlParameter("@date_f", SqlDbType.Date) { Value = dateF };
 
                 int rows = ConnectSqlServer.ExecuteNonQuery(query, param);
 

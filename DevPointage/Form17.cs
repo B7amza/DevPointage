@@ -26,6 +26,9 @@ namespace DevPointage
             LoadHoraire_travail();
             load_affectation_data();
             cb_structure.SelectedIndex = -1;
+
+            ConfigureDataGridView(tableau);
+            ConfigureDataGridView(entet2);
         }
 
         private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
@@ -81,7 +84,12 @@ namespace DevPointage
         private void load_personnel_details()
         {
             string matricule = txt_matricule.Text.Trim();
-            if (string.IsNullOrEmpty(matricule)) return;
+            if (string.IsNullOrEmpty(matricule))
+            {
+                lb_nom_prenom.Text = "";
+                lb_nom_prenom.Visible = false;
+                return;
+            }
             string query = "SELECT nom, prenom , fonction.lib_fonction , affectation.lib_affect  FROM Personnel,fonction,affectation WHERE personnel.id_fonction=fonction.c_fonct and personnel.id_affectation=affectation.c_affect and matricule = @matricule";
             SqlParameter[] parameters = {
               new SqlParameter("@matricule", matricule)
@@ -121,8 +129,8 @@ namespace DevPointage
             if (e.KeyCode == Keys.Enter)
             {
 
-                // 2. منادات الداله txt_matricule_Leave
-                txt_matricule_Leave(sender, e);
+                e.SuppressKeyPress = true;   // بدون صوت التنبيه
+                bt_apercu.Focus();           // Leave مرة واحدة فقط
 
             }
         }
@@ -216,10 +224,16 @@ namespace DevPointage
                 ch_structure.Enabled = true;
             }
         }
-       
+        private void ConfigureDataGridView(DataGridView dgv)
+        {
+            foreach (DataGridViewColumn col in dgv.Columns)
+                col.SortMode = DataGridViewColumnSortMode.NotSortable;
+        }
 
         private void bt_apercu_Click(object sender, EventArgs e)
         {
+            chargement_horaire_travail();   // يضمن أن الساعات تخص التاريخ الحالي
+
             if (ch_structure.Checked)
             {
                 tableau.DataSource = null;
@@ -269,7 +283,7 @@ namespace DevPointage
                     tableau.Columns["nom"].HeaderText = "الاسم واللقب"; // اختياري لتغيير العنوان
                 }
             }
-
+            ConfigureDataGridView(tableau);
             int position = 0, nbr_transport, nbr_pannier;
             TimeSpan hr_pointage;
             entet2.RowCount = 0;
@@ -289,7 +303,9 @@ namespace DevPointage
 
                 entet2.RowCount++;
                 existe = false;
-                
+                // أوقات الجدول المطبَّق: تظهر في الشبكة وفي التقرير المطبوع
+                if (hr_entree > TimeSpan.Zero) entet2.Rows[i].Cells[1].Value = hr_entree.ToString(@"hh\:mm");
+                if (hr_sortie > TimeSpan.Zero) entet2.Rows[i].Cells[5].Value = hr_sortie.ToString(@"hh\:mm");
 
                 //hb////
                 // 1. تعريف الجدول خارجاً
@@ -362,7 +378,7 @@ namespace DevPointage
                 {
                     c_conge = dtABS.Rows[0]["c_conge"].ToString();
                     lib_conge = dtABS.Rows[0]["lib"].ToString();
-                    entet2.Rows[i - 1].Cells[8].Value = lib_conge;
+                    entet2.Rows[i].Cells[8].Value = lib_conge;
                 }
 
                 ///*********************************************************************************************************/
@@ -573,24 +589,31 @@ namespace DevPointage
 
         private void entet2_Scroll(object sender, ScrollEventArgs e)
         {
-            
-            tableau.FirstDisplayedScrollingRowIndex = e.NewValue;
+            int idx = entet2.FirstDisplayedScrollingRowIndex;
+            if (idx >= 0 && idx < tableau.Rows.Count && tableau.FirstDisplayedScrollingRowIndex != idx)
+                tableau.FirstDisplayedScrollingRowIndex = idx;
         }
 
         private void entet2_CellClick(object sender, DataGridViewCellEventArgs e)
         {
-            tableau.Rows[entet2.CurrentRow.Index].Selected = true;
+            if (e.RowIndex >= 0 && tableau.Rows.Count > e.RowIndex)
+                tableau.Rows[e.RowIndex].Selected = true;
         }
 
         private void tableau_CellClick(object sender, DataGridViewCellEventArgs e)
         {
-            entet2.CurrentCell = entet2.Rows[tableau.CurrentRow.Index].Cells[0];
-            entet2.Rows[tableau.CurrentRow.Index].Selected = true;
+            if (e.RowIndex >= 0 && entet2.Rows.Count > e.RowIndex)
+            {
+                entet2.CurrentCell = entet2.Rows[e.RowIndex].Cells[0];
+                entet2.Rows[e.RowIndex].Selected = true;
+            }
         }
 
         private void tableau_Scroll(object sender, ScrollEventArgs e)
         {
-            entet2.FirstDisplayedScrollingRowIndex = e.NewValue;
+            int idx = tableau.FirstDisplayedScrollingRowIndex;
+            if (idx >= 0 && idx < entet2.Rows.Count && entet2.FirstDisplayedScrollingRowIndex != idx)
+                entet2.FirstDisplayedScrollingRowIndex = idx;
         }
 
         public DataSet ds;
@@ -648,73 +671,70 @@ namespace DevPointage
             return value != null ? value.ToString() : ".";
         }
 
+        private void date_jour_ValueChanged(object sender, EventArgs e)
+        {
+            chargement_horaire_travail();
+        }
+
         private void chargement_horaire_travail()
         {
-            string horaire_trv = cb_horaire_travail.SelectedValue != null ? cb_horaire_travail.SelectedValue.ToString() : string.Empty;
+            hr_entree = TimeSpan.Zero;
+            hr_sortie = TimeSpan.Zero;
 
+            // عناوين افتراضية (تُستبدل بالأوقات الفعلية إن وُجدت)
+            if (entet2.Columns.Count > 5)
+            {
+                entet2.Columns[1].HeaderText = "Entrée prév.";
+                entet2.Columns[5].HeaderText = "Sortie prév.";
+            }
 
+            if (cb_horaire_travail.SelectedValue == null) return;
+
+            string horaire_trv = cb_horaire_travail.SelectedValue.ToString();
             string s_horaire = "";
+
             string query = "SELECT Code, Designation, SAM, DIM, LUN, MAR, MER, JEU, VEN FROM HORAIRE_TRAVAIL WHERE code = @code";
             SqlParameter[] parameters = {
-                    new SqlParameter("@code", SqlDbType.Char, 5) { Value = horaire_trv }
-                };
+        new SqlParameter("@code", SqlDbType.Char, 5) { Value = horaire_trv }
+    };
             DataTable dt_horaire = ConnectSqlServer.ExecuteSelect(query, parameters);
 
-
-
-            // نتحقق أيضاً أن الجدول يحتوي على بيانات قبل محاولة القراءة منه
             if (dt_horaire != null && dt_horaire.Rows.Count > 0)
             {
                 DataRow rowH = dt_horaire.Rows[0];
                 string dayName = date_jour.Value.DayOfWeek.ToString();
 
-                // استخدام Switch بدلاً من If المتكررة لجعل الكود أنظف وأسرع
                 switch (dayName)
                 {
-                    case "Friday":
-                        s_horaire = rowH["VEN"].ToString();
-                        // entet2.Rows[i - 1].DefaultCellStyle.BackColor = SystemColors.ActiveBorder;
-                        break;
-                    case "Monday":
-                        s_horaire = rowH["LUN"].ToString();
-                        break;
-                    case "Saturday":
-                        s_horaire = rowH["SAM"].ToString();
-                        // entet2.Rows[i - 1].DefaultCellStyle.BackColor = SystemColors.ActiveBorder;
-                        break;
-                    case "Tuesday":
-                        s_horaire = rowH["MAR"].ToString();
-                        break;
-                    case "Wednesday":
-                        s_horaire = rowH["MER"].ToString();
-                        break;
-                    case "Thursday":
-                        s_horaire = rowH["JEU"].ToString();
-                        break;
-                    case "Sunday":
-                        s_horaire = rowH["DIM"].ToString();
-                        break;
+                    case "Friday": s_horaire = rowH["VEN"]?.ToString() ?? ""; break;
+                    case "Monday": s_horaire = rowH["LUN"]?.ToString() ?? ""; break;
+                    case "Saturday": s_horaire = rowH["SAM"]?.ToString() ?? ""; break;
+                    case "Tuesday": s_horaire = rowH["MAR"]?.ToString() ?? ""; break;
+                    case "Wednesday": s_horaire = rowH["MER"]?.ToString() ?? ""; break;
+                    case "Thursday": s_horaire = rowH["JEU"]?.ToString() ?? ""; break;
+                    case "Sunday": s_horaire = rowH["DIM"]?.ToString() ?? ""; break;
                 }
             }
 
-            // التحقق من أن s_horaire يحتوي على الفاصلة '-' قبل عمل Split
             if (!string.IsNullOrEmpty(s_horaire) && s_horaire.Contains("-"))
             {
                 string[] partie = s_horaire.Split('-');
-                // تعيين قيم التوقيت في DataGridView : entet2
-
-                entet2.Columns[1].HeaderText = partie[0];
-                entet2.Columns[5].HeaderText = partie[1];
-                hr_entree = TimeSpan.Parse(partie[0]);
-                hr_sortie = TimeSpan.Parse(partie[1]);
-            }
-            else
-            {
-                // تعيين قيم افتراضية في حال عدم وجود توقيت لهذا اليوم
-                hr_entree = TimeSpan.Zero;
-                hr_sortie = TimeSpan.Zero;
-            }
-            //////////Fin 2em methode
+                if (partie.Length >= 2)
+                {
+                    if (TimeSpan.TryParse(partie[0].Trim(), out TimeSpan parsedEntree))
+                    {
+                        hr_entree = parsedEntree;
+                        if (entet2.Columns.Count > 1)
+                            entet2.Columns[1].HeaderText = partie[0].Trim();
+                    }
+                    if (TimeSpan.TryParse(partie[1].Trim(), out TimeSpan parsedSortie))
+                    {
+                        hr_sortie = parsedSortie;
+                        if (entet2.Columns.Count > 5)
+                            entet2.Columns[5].HeaderText = partie[1].Trim();
+                    }
+                }
             }
         }
+    }
     }
