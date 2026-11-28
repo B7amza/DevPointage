@@ -106,7 +106,7 @@ namespace DevPointage
             {
                 lb_nom_prenom.Text = "";
                 lb_nom_prenom.Visible = false;
-                MessageBox.Show("المستخدم غير موجود", "تنبيه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                XtraMessageBox.Show("المستخدم غير موجود", "تنبيه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
             }
         }
@@ -232,58 +232,85 @@ namespace DevPointage
 
         private void bt_apercu_Click(object sender, EventArgs e)
         {
+            tableau.DataSource = null;
+            entet2.Rows.Clear();            // لا تبقى صفوف قديمة عند أي توقف مبكر
+
+            // جدول العمل مختار؟ (بدونه تُتجاهل كل التمريرات)
+            if (cb_horaire_travail.SelectedValue == null)
+            {
+                XtraMessageBox.Show("الرجاء اختيار جدول العمل", "تنبيه",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             chargement_horaire_travail();   // يضمن أن الساعات تخص التاريخ الحالي
+
+            // نوع القائمة مختار؟
+            if (!ch_structure.Checked && !ch_matricule.Checked && !ch_tous.Checked)
+            {
+                XtraMessageBox.Show("الرجاء اختيار: الكل أو هيكل أو مستخدم", "تنبيه",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            DataTable dtPersonnel = null;
 
             if (ch_structure.Checked)
             {
-                tableau.DataSource = null;
-                if (cb_structure.SelectedIndex == -1) return;
-                string c_affect = cb_structure.SelectedValue.ToString();
-                string query = "SELECT matricule,CONCAT(ISNULL(nom,''), ' ', ISNULL(prenom,'')) as nom FROM Personnel WHERE id_affectation = @c_affect";
-                SqlParameter[] parameters = {
-              new SqlParameter("@c_affect", c_affect)
-                                        };
-                DataTable dt = ConnectSqlServer.ExecuteSelect(query, parameters);
-
-                tableau.DataSource = dt;
-                if (tableau.Columns["nom"] != null)
+                if (cb_structure.SelectedIndex == -1)
                 {
-                    tableau.Columns["nom"].Width = 250; // جرب رفع القيمة حتى يظهر الاسم كاملاً
-                    tableau.Columns["nom"].HeaderText = "الاسم واللقب"; // اختياري لتغيير العنوان
+                    XtraMessageBox.Show("الرجاء اختيار الهيكل", "تنبيه",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
                 }
+
+                string c_affect = cb_structure.SelectedValue?.ToString() ?? "";
+                string query = @"SELECT matricule, CONCAT(ISNULL(nom,''), ' ', ISNULL(prenom,'')) AS nom
+                         FROM Personnel
+                         WHERE id_affectation = @c_affect
+                           AND LOWER(LTRIM(RTRIM(ISNULL(type_agent, '')))) <> 'bloque'
+                         ORDER BY nom";
+                SqlParameter[] parameters = { new SqlParameter("@c_affect", c_affect) };
+                dtPersonnel = ConnectSqlServer.ExecuteSelect(query, parameters);
             }
             else if (ch_matricule.Checked)
             {
-                tableau.DataSource = null;
                 if (string.IsNullOrEmpty(txt_matricule.Text.Trim()))
                 {
-                    MessageBox.Show("الرجاء إدخال رقم المستخدم", "تنبيه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    XtraMessageBox.Show("الرجاء إدخال رقم المستخدم", "تنبيه",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
-                string query = "SELECT matricule,CONCAT(ISNULL(nom,''), ' ', ISNULL(prenom,'')) as nom FROM Personnel where matricule=@matricule";
-                SqlParameter[] parameters = {
-              new SqlParameter("@matricule", txt_matricule.Text) };
-                DataTable dt = ConnectSqlServer.ExecuteSelect(query,parameters);
-                tableau.DataSource = dt;
-                if (tableau.Columns["nom"] != null)
-                {
-                    tableau.Columns["nom"].Width = 250; // جرب رفع القيمة حتى يظهر الاسم كاملاً
-                    tableau.Columns["nom"].HeaderText = "الاسم واللقب"; // اختياري لتغيير العنوان
-                }
+
+                string query = @"SELECT matricule, CONCAT(ISNULL(nom,''), ' ', ISNULL(prenom,'')) AS nom
+                         FROM Personnel WHERE matricule = @matricule";
+                SqlParameter[] parameters = { new SqlParameter("@matricule", txt_matricule.Text.Trim()) };
+                dtPersonnel = ConnectSqlServer.ExecuteSelect(query, parameters);
             }
             else if (ch_tous.Checked)
             {
-                tableau.DataSource = null;
-                string query = "SELECT matricule,CONCAT(ISNULL(nom,''), ' ', ISNULL(prenom,'')) as nom FROM Personnel";
-                DataTable dt = ConnectSqlServer.ExecuteSelect(query);
-                tableau.DataSource = dt;
-                if (tableau.Columns["nom"] != null)
-                {
-                    tableau.Columns["nom"].Width = 250; // جرب رفع القيمة حتى يظهر الاسم كاملاً
-                    tableau.Columns["nom"].HeaderText = "الاسم واللقب"; // اختياري لتغيير العنوان
-                }
+                string query = @"SELECT matricule, CONCAT(ISNULL(nom,''), ' ', ISNULL(prenom,'')) AS nom
+                         FROM Personnel
+                         WHERE LOWER(LTRIM(RTRIM(ISNULL(type_agent, '')))) <> 'bloque'
+                         ORDER BY nom";
+                dtPersonnel = ConnectSqlServer.ExecuteSelect(query);
+            }
+
+            if (dtPersonnel == null || dtPersonnel.Rows.Count == 0)
+            {
+                XtraMessageBox.Show("لا يوجد موظفون مطابقون", "تنبيه",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            tableau.DataSource = dtPersonnel;
+            if (tableau.Columns.Contains("nom"))
+            {
+                tableau.Columns["nom"].Width = 250;
+                tableau.Columns["nom"].HeaderText = "الاسم واللقب";
             }
             ConfigureDataGridView(tableau);
+
             entet2.RowCount = 0;
             DateTime jour = date_jour.Value.Date;
 
@@ -502,6 +529,7 @@ namespace DevPointage
         private void date_jour_ValueChanged(object sender, EventArgs e)
         {
             chargement_horaire_travail();
+            
         }
 
         private void chargement_horaire_travail()
