@@ -284,294 +284,122 @@ namespace DevPointage
                 }
             }
             ConfigureDataGridView(tableau);
-            int position = 0, nbr_transport, nbr_pannier;
-            TimeSpan hr_pointage;
             entet2.RowCount = 0;
+            DateTime jour = date_jour.Value.Date;
 
-            DataRow ligne, ligne_conge, ligne_sanction;
+            // كل تمريرات اليوم وكل غياباته دفعة واحدة (استعلامان لكل القائمة)
+            Dictionary<string, List<TimeSpan>> pointages = ChargerPointagesDuJour(jour);
+            Dictionary<string, string> absences = ChargerAbsencesDuJour(jour);
 
-            Boolean existe = false;
+            // عطلة رسمية في هذا اليوم؟ (null إن لم يكن)
+            string libFerie = ChargerFerieDuJour(jour);
 
+            // آخر تحميل: لا نعلّم "Absent" إلا على الأيام التي سبقته
+            DateTime dernierTelechargement = ChargerDateDernierTelechargement();
 
+            // الموظفون غير الملزمين بالتمرير: لا "Absent" عليهم
+            HashSet<string> nonSoumis = ChargerNonSoumis();
 
-            //insertion des données!
+            // يوم عمل = له ساعات في الجدول المختار وليس جمعة أو سبتاً
+            bool jourTravaille = hr_entree > TimeSpan.Zero && hr_sortie > TimeSpan.Zero
+                                 && jour.DayOfWeek != DayOfWeek.Friday
+                                 && jour.DayOfWeek != DayOfWeek.Saturday;
 
+            bool peutMarquerAbsent = jourTravaille && libFerie == null
+                                     && jour < DateTime.Today && jour < dernierTelechargement;
 
-            for (int i = 0; i < tableau.RowCount; i++)
+            foreach (DataGridViewRow row in tableau.Rows)
             {
-                hr_pointage = TimeSpan.Zero;
+                if (row.IsNewRow) continue;
 
-                entet2.RowCount++;
-                existe = false;
+                // نضيف سطر entet2 دائماً ليبقى متطابقاً مع سطر tableau
+                int entetIndex = entet2.Rows.Add();
+                DataGridViewRow entetRow = entet2.Rows[entetIndex];
+
                 // أوقات الجدول المطبَّق: تظهر في الشبكة وفي التقرير المطبوع
-                if (hr_entree > TimeSpan.Zero) entet2.Rows[i].Cells[1].Value = hr_entree.ToString(@"hh\:mm");
-                if (hr_sortie > TimeSpan.Zero) entet2.Rows[i].Cells[5].Value = hr_sortie.ToString(@"hh\:mm");
+                if (hr_entree > TimeSpan.Zero) entetRow.Cells[1].Value = hr_entree.ToString(@"hh\:mm");
+                if (hr_sortie > TimeSpan.Zero) entetRow.Cells[5].Value = hr_sortie.ToString(@"hh\:mm");
 
-                //hb////
-                // 1. تعريف الجدول خارجاً
-                DataTable dtJ = new DataTable();
-                int nbr_poitage = 0;
+                string matricule = row.Cells[0].Value?.ToString()?.Trim();
+                if (string.IsNullOrEmpty(matricule)) continue;
 
-                // 2. تمرير المتغير للدالة
-                chargement_pointage_journaliere(tableau.Rows[i].Cells[0].Value.ToString(), date_jour.Value.Date, nbr_poitage, dtJ);
+                int position = 3;            // الخانتان 3 و 4 فقط للتمريرات الوسطية
+                bool entreeFaite = false;
 
-                // 3. الآن يمكنك الوصول للبيانات الموجودة في dtJ هنا بكل سهولة
-                if (dtJ.Rows.Count > 0)
+                // معالجة التمريرات (مرتّبة حسب الساعة)
+                List<TimeSpan> liste;
+                if (pointages.TryGetValue(matricule, out liste))
                 {
-                    
-                    nbr_poitage = Convert.ToInt32(dtJ.Rows[0][0].ToString());
-                }
-                
-                position = 3;
-
-                for (int j = 0; j < nbr_poitage; j++)
-                {
-
-                    hr_pointage = TimeSpan.Parse(dtJ.Rows[j]["heurs_pointage"].ToString());
-
-                    //1er pointgae entree
-                    if (hr_pointage <= hr_entree)
-                        entet2.Rows[entet2.RowCount - 1].Cells[0].Value = hr_pointage;
-                    else
-                        //2eme pointage sortie
-                        if (hr_pointage >= hr_sortie)
+                    foreach (TimeSpan hr_pointage in liste)
                     {
-                        entet2.Rows[entet2.RowCount - 1].Cells[6].Value = hr_pointage;
-                        if ((hr_pointage - hr_sortie).Minutes >= Form2.plage_hrs)
+                        if (hr_pointage <= hr_entree)
                         {
-                            //heurs sup
-                            entet2.Rows[entet2.RowCount - 1].Cells[7].Value = TimeSpan.FromMinutes((hr_pointage.TotalMinutes - hr_sortie.TotalMinutes)).ToString();
+                            // دخول في الوقت أو قبله: نحتفظ بأول تمريرة فقط
+                            if (!entreeFaite)
+                            {
+                                entetRow.Cells[0].Value = hr_pointage.ToString(@"hh\:mm");
+                                entreeFaite = true;
+                            }
+                        }
+                        else if (hr_sortie > TimeSpan.Zero && hr_pointage >= hr_sortie)
+                        {
+                            // خروج: آخر تمريرة هي التي تبقى
+                            entetRow.Cells[6].Value = hr_pointage.ToString(@"hh\:mm");
+
+                            double extra = (hr_pointage - hr_sortie).TotalMinutes;
+                            entetRow.Cells[7].Value = extra >= Form2.plage_hrs
+                                ? TimeSpan.FromMinutes(extra).ToString(@"hh\:mm")
+                                : null;
+                        }
+                        else if (hr_entree > TimeSpan.Zero)
+                        {
+                            // بين الدخول والخروج
+                            double retard = (hr_pointage - hr_entree).TotalMinutes;
+
+                            if (!entreeFaite && retard <= Form2.plage_retards)
+                            {
+                                entetRow.Cells[0].Value = hr_pointage.ToString(@"hh\:mm");
+                                entetRow.Cells[2].Value = retard.ToString("0");
+                                entreeFaite = true;
+                            }
+                            else if (position <= 4)
+                            {
+                                entetRow.Cells[position].Value = hr_pointage.ToString(@"hh\:mm");
+                                position++;
+                            }
                         }
                     }
-
-                    else
-
-                            if ((hr_pointage >= hr_entree) & (hr_pointage <= hr_sortie))
-                    {
-
-                        if ((hr_pointage - hr_entree).TotalMinutes <= Form2.plage_retards)
-                        {
-                            //3eme pointage entree retard
-                            entet2.Rows[entet2.RowCount - 1].Cells[0].Value = hr_pointage;
-                            entet2.Rows[entet2.RowCount - 1].Cells[2].Value = (hr_pointage - hr_entree).TotalMinutes.ToString();
-                        }
-                        else
-                        {
-                            //recherche bon_sortie                                            
-                            entet2.Rows[entet2.RowCount - 1].Cells[position].Value = hr_pointage;
-                            position++;
-                        }
-                    }
-
                 }
 
-                //vérifier les congés                        
-                //////////////************************HB*************************//////////////////////
-                ///
-                /// 
-                DataTable dtABS = new DataTable();
-                string c_conge, lib_conge;
-                LoadAbsences(tableau.Rows[i].Cells[0].Value.ToString(), date_jour.Value.Date, dtABS);
-                //LoadAbsences(matricu, d_jour, dtABS);
+                // الغيابات والعطل
+                string obs;
+                bool aAbsence = absences.TryGetValue(matricule, out obs);
 
-                if (dtABS.Rows.Count > 0)
+                if (libFerie != null)
                 {
-                    c_conge = dtABS.Rows[0]["c_conge"].ToString();
-                    lib_conge = dtABS.Rows[0]["lib"].ToString();
-                    entet2.Rows[i].Cells[8].Value = lib_conge;
+                    // عطلة رسمية: كل الصفوف خضراء، وتُضاف إليها الإجازة إن وُجدت
+                    row.DefaultCellStyle.BackColor = Color.FromArgb(200, 230, 200);
+                    entetRow.DefaultCellStyle.BackColor = Color.FromArgb(200, 230, 200);
+
+                    string texteFerie = "Férié : " + libFerie;
+                    entetRow.Cells[8].Value = aAbsence ? texteFerie + " | " + obs : texteFerie;
                 }
-
-                ///*********************************************************************************************************/
-
-            }
-
-
-        }
-        private string LoadAbsences(string matricule, DateTime date_jr, DataTable dtABS)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(matricule)) return "";
-
-                // الاستعلام لجلب كود الإجازة بناءً على الموظف والتاريخ
-                string query = @"SELECT  COUNT(*) AS count, A.C_CONGE, T.LIB
-                                    FROM [ABS] A
-                                    INNER JOIN [type_conge] T ON A.C_CONGE = T.CODE
-                                    WHERE A.DATE1 = @date_jr 
-                                      AND A.MATRI = @matricule
-                                    GROUP BY A.C_CONGE, T.LIB";
-
-                SqlParameter[] parameters = {
-            new SqlParameter("@date_jr", SqlDbType.Date) { Value = date_jr.Date }, // نستخدم .Date لضمان مقارنة التاريخ فقط بدون الوقت
-            new SqlParameter("@matricule", SqlDbType.VarChar) { Value = matricule }
-        };
-
-                DataTable dt = ConnectSqlServer.ExecuteSelect(query, parameters);
-                dtABS.Merge(dt); // دمج النتائج في DataTable الممررة كوسيط
-
-                // التحقق مما إذا كان هناك نتائج وإرجاع القيمة
-                if (dt != null && dt.Rows.Count > 0)
+                else if (aAbsence)
                 {
-                    return dt.Rows[0]["C_CONGE"].ToString();
+                    entetRow.Cells[8].Value = obs;
                 }
-
-                return ""; // إرجاع نص فارغ في حال عدم وجود بيانات
+                else if (peutMarquerAbsent && !pointages.ContainsKey(matricule) && !nonSoumis.Contains(matricule))
+                {
+                    // يوم عمل مضى، بلا تمريرة وبلا غياب مبرَّر
+                    entetRow.Cells[8].Value = "Absent";
+                    entetRow.Cells[8].Style.ForeColor = Color.Red;
+                }
             }
-            catch (Exception ex)
-            {
-                // في حال حدوث خطأ، نعرض الرسالة ونرجع نص فارغ لضمان عمل البرنامج
-                MessageBox.Show("Erreur lors du chargement : " + ex.Message);
-                return "";
-            }
+
+
         }
-
-        private string chargement_pointage_journaliere(string matricule, DateTime date_jr, int nb_pointage,DataTable dtJ)
-        {
-            // مقارنة التاريخ بطريقة فعّالة (بدون دوال على العمود لتمكين استخدام الفهارس)
-            string query = @"SELECT 
-                        COUNT(*) OVER() AS total_count,
-                        p.MATRI, 
-                        p.DATE_POINTAGE, 
-                        p.HEURS_POINTAGE 
-                     FROM CHARGEMENT_POITEUSE AS p  
-                     WHERE p.MATRI = @matricule 
-                       AND p.DATE_POINTAGE >= @date_debut 
-                       AND p.DATE_POINTAGE < @date_fin";
-
-            SqlParameter[] parameters = {
-        new SqlParameter("@matricule", SqlDbType.Char, 5) { Value = matricule },
-        new SqlParameter("@date_debut", SqlDbType.DateTime2) { Value = date_jr.Date },
-        new SqlParameter("@date_fin", SqlDbType.DateTime2) { Value = date_jr.Date.AddDays(1) }
-    };
-
-            DataTable dt = ConnectSqlServer.ExecuteSelect(query, parameters);
-            dtJ.Merge(dt); // دمج النتائج في DataTable الممررة كوسيط
-            // إرجاع "0" عند عدم وجود سجلات (أكثر منطقية من سلسلة فارغة للعد)
-            return dt.Rows.Count > 0
-                ? dt.Rows[0]["total_count"].ToString()
-                : "0";
-        }
-
-        private void chargement_donnee_pointage(string matri)
-        {
-           
-
-            ///////////////////////
-            //insertion des données!
-
-            string horaire_trv;
-            int position = 0, nbr_transport, nbr_pannier;
-            TimeSpan hr_pointage;
-            entet2.RowCount = 0;
-
-            DataRow ligne, ligne_conge, ligne_sanction;
-
-            Boolean existe = false;
-
-            //int nbr_jour = DateTime.DaysInMonth(Convert.ToInt32(txt_annee.Text.Trim()), liste_mois.SelectedIndex + 1);
-            int nbr_personnel=tableau.Rows.Count;
-            //charger les jours de mois
-            for (int i = 1; i <= nbr_personnel; i++)
-            {
-                entet2.RowCount++;
-               string matricule = tableau.Rows[i - 1].Cells[0].Value.ToString();
-
-                DateTime d_jour = date_jour.Value.Date.AddDays(i - 1); // الحصول على تاريخ اليوم i من الشهر المحدد
-
-
-                
-
-
-
-
-
-
-
-
-
-                //pointage journalier
-                /*************************************************************************************************************/
-                /*************************************************************************************************************/
-                /*************************************************************************************************************/
-
-                //hr_pointage = TimeSpan.Zero;
-                //existe = false;
-                ////chargemenT_POITEUSETableAdapter1.par_matricule(cRM.CHARGEMENT_POITEUSE, matri, d_jour);
-                ////hb////
-                //// 1. تعريف الجدول خارجاً
-                //DataTable dtJ = new DataTable();
-                //int nbr_poitage = 0;
-
-                //// 2. تمرير المتغير للدالة
-                //chargement_pointage_journaliere(matri, d_jour, nbr_poitage, dtJ);
-
-                //// 3. الآن يمكنك الوصول للبيانات الموجودة في dtJ هنا بكل سهولة
-                //if (dtJ.Rows.Count > 0)
-                //{
-                //    //entet2.Rows[i - 1].Cells[2].Value = dtJ.Rows[0][3].ToString();
-                //    nbr_poitage = Convert.ToInt32(dtJ.Rows[0][0].ToString());
-                //}
-                ////int nbr_poitage = chargemenT_POITEUSETableAdapter1.GetDataBy2(matri, d_jour).Count;
-                //position = 5;
-
-                //for (int j = 0; j < nbr_poitage; j++)
-                //{
-
-                //    hr_pointage = TimeSpan.Parse(dtJ.Rows[j]["heurs_pointage"].ToString());
-
-                //    //1er pointgae entree
-                //    if (hr_pointage <= hr_entree)
-                //        entet2.Rows[i - 1].Cells[2].Value = hr_pointage;
-                //    else
-                //        //2eme pointage sortie
-                //        if (hr_pointage >= hr_sortie)
-                //    {
-                //        entet2.Rows[i - 1].Cells[8].Value = hr_pointage;
-                //        if ((hr_pointage - hr_sortie).Minutes >= Form2.plage_hrs)
-                //        {
-                //            //heurs sup
-                //            entet2.Rows[i - 1].Cells[9].Value = TimeSpan.FromMinutes((hr_pointage.TotalMinutes - hr_sortie.TotalMinutes)).ToString();
-                //        }
-                //    }
-
-                //    else
-
-                //                if ((hr_pointage >= hr_entree) & (hr_pointage <= hr_sortie))
-                //    {
-
-                //        if ((hr_pointage - hr_entree).TotalMinutes <= Form2.plage_retards)
-                //        {
-                //            //3eme pointage entree retard
-                //            entet2.Rows[i - 1].Cells[2].Value = hr_pointage;
-                //            entet2.Rows[i - 1].Cells[4].Value = (hr_pointage - hr_entree).TotalMinutes.ToString();
-                //        }
-                //        else
-                //        {
-                //            //recherche bon_sortie                                            
-                //            entet2.Rows[i - 1].Cells[position].Value = hr_pointage;
-                //            position++;
-                //        }
-                //    }
-
-                //}
-                ////////////////************************HB*************************//////////////////////
-                /////
-                ///// 
-                //DataTable dtABS = new DataTable();
-                //string c_conge, lib_conge;
-
-                //LoadAbsences(matri, d_jour, dtABS);
-
-                //if (dtABS.Rows.Count > 0)
-                //{
-                //    c_conge = dtABS.Rows[0]["c_conge"].ToString();
-                //    lib_conge = dtABS.Rows[0]["lib"].ToString();
-                //    entet2.Rows[i - 1].Cells[10].Value = lib_conge;
-                //}
-
-                
-            }
-        }
+         
+       
         private void LoadHoraire_travail()
         {
             string query = "SELECT code,designation FROM HORAIRE_TRAVAIL ";
@@ -735,6 +563,107 @@ namespace DevPointage
                     }
                 }
             }
+        }
+
+        // تمريرات اليوم لكل الموظفين في استعلام واحد: ماتريكول => أوقات مرتبة
+        private Dictionary<string, List<TimeSpan>> ChargerPointagesDuJour(DateTime date_jr)
+        {
+            var res = new Dictionary<string, List<TimeSpan>>();
+
+            DataTable dt = ConnectSqlServer.ExecuteSelect(
+                @"SELECT MATRI, HEURS_POINTAGE
+          FROM CHARGEMENT_POITEUSE
+          WHERE DATE_POINTAGE = @jour
+          ORDER BY MATRI, HEURS_POINTAGE",
+                new SqlParameter("@jour", SqlDbType.Date) { Value = date_jr.Date });
+
+            foreach (DataRow r in dt.Rows)
+            {
+                string matri = r["MATRI"]?.ToString()?.Trim();
+                if (string.IsNullOrEmpty(matri)) continue;
+
+                TimeSpan h;
+                if (!TimeSpan.TryParse(r["HEURS_POINTAGE"]?.ToString()?.Trim(), out h)) continue;
+
+                List<TimeSpan> liste;
+                if (!res.TryGetValue(matri, out liste))
+                {
+                    liste = new List<TimeSpan>();
+                    res[matri] = liste;
+                }
+                liste.Add(h);
+            }
+            return res;
+        }
+
+        // غيابات اليوم لكل الموظفين في استعلام واحد: ماتريكول => نص الملاحظة (يجمع عدة سجلات)
+        private Dictionary<string, string> ChargerAbsencesDuJour(DateTime date_jr)
+        {
+            var res = new Dictionary<string, string>();
+
+            DataTable dt = ConnectSqlServer.ExecuteSelect(
+                @"SELECT A.MATRI, ISNULL(T.LIB, A.C_CONGE) AS LIB, A.OBS
+          FROM [ABS] A
+          LEFT JOIN [TYPE_CONGE] T ON A.C_CONGE = T.CODE
+          WHERE A.DATE1 <= @jour
+            AND ISNULL(A.DATE2, A.DATE1) >= @jour
+          ORDER BY A.MATRI, A.H_DEBUT, A.NUM_BON",
+                new SqlParameter("@jour", SqlDbType.Date) { Value = date_jr.Date });
+
+            foreach (DataRow r in dt.Rows)
+            {
+                string matri = r["MATRI"]?.ToString()?.Trim();
+                string lib = r["LIB"]?.ToString()?.Trim();
+                if (string.IsNullOrEmpty(matri) || string.IsNullOrEmpty(lib)) continue;
+
+                string obs = r["OBS"]?.ToString()?.Trim();
+                string texte = string.IsNullOrEmpty(obs) ? lib : lib + " " + obs;
+
+                string existant;
+                res[matri] = res.TryGetValue(matri, out existant) ? existant + " | " + texte : texte;
+            }
+            return res;
+        }
+
+        // اسم العطلة الرسمية في هذا اليوم (null إن لم يكن عطلة)
+        private string ChargerFerieDuJour(DateTime date_jr)
+        {
+            DataTable dt = ConnectSqlServer.ExecuteSelect(
+                "SELECT LIB FROM JOUR_FERIE WHERE DATE_F = @jour",
+                new SqlParameter("@jour", SqlDbType.Date) { Value = date_jr.Date });
+
+            if (dt.Rows.Count == 0) return null;
+
+            string lib = dt.Rows[0]["LIB"]?.ToString()?.Trim();
+            return string.IsNullOrEmpty(lib) ? "Jour férié" : lib;
+        }
+
+        // تاريخ آخر تحميل (قرارك: قاعدة "Absent" تعتمد التحميل لا آخر تمريرة)
+        private DateTime ChargerDateDernierTelechargement()
+        {
+            DataTable dt = ConnectSqlServer.ExecuteSelect(
+                "SELECT MAX(DATE_TELECHARGEMENT) AS d FROM CHARGEMENT_POITEUSE");
+
+            if (dt.Rows.Count > 0 && dt.Rows[0]["d"] != DBNull.Value)
+                return Convert.ToDateTime(dt.Rows[0]["d"]).Date;
+
+            return DateTime.MinValue;
+        }
+
+        // ماتريكول الموظفين غير الملزمين بالتمرير (poinatge = non)
+        private HashSet<string> ChargerNonSoumis()
+        {
+            var res = new HashSet<string>();
+
+            DataTable dt = ConnectSqlServer.ExecuteSelect(
+                "SELECT matricule FROM Personnel WHERE LOWER(LTRIM(RTRIM(ISNULL(poinatge, '')))) = 'non'");
+
+            foreach (DataRow r in dt.Rows)
+            {
+                string m = r["matricule"]?.ToString()?.Trim();
+                if (!string.IsNullOrEmpty(m)) res.Add(m);
+            }
+            return res;
         }
     }
     }
