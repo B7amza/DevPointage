@@ -49,8 +49,8 @@
             this.panel1 = new System.Windows.Forms.Panel();
             this.entet2 = new System.Windows.Forms.DataGridView();
             this.panel2 = new System.Windows.Forms.Panel();
-            this.dataGridView1 = new System.Windows.Forms.DataGridView();
             this.lb_max_date_telechargement = new DevExpress.XtraEditors.LabelControl();
+            this.dataGridView1 = new System.Windows.Forms.DataGridView();
             this.Column1 = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Column2 = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Column3 = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -254,17 +254,6 @@
             this.panel2.Size = new System.Drawing.Size(1386, 52);
             this.panel2.TabIndex = 2;
             // 
-            // dataGridView1
-            // 
-            this.dataGridView1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            this.dataGridView1.Location = new System.Drawing.Point(820, 13);
-            this.dataGridView1.Name = "dataGridView1";
-            this.dataGridView1.ReadOnly = true;
-            this.dataGridView1.RowHeadersWidth = 10;
-            this.dataGridView1.RowTemplate.Height = 24;
-            this.dataGridView1.Size = new System.Drawing.Size(554, 158);
-            this.dataGridView1.TabIndex = 3;
-            // 
             // lb_max_date_telechargement
             // 
             this.lb_max_date_telechargement.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
@@ -275,6 +264,17 @@
             this.lb_max_date_telechargement.Size = new System.Drawing.Size(255, 24);
             this.lb_max_date_telechargement.TabIndex = 23;
             this.lb_max_date_telechargement.Text = "dernier date telechargement";
+            // 
+            // dataGridView1
+            // 
+            this.dataGridView1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            this.dataGridView1.Location = new System.Drawing.Point(820, 13);
+            this.dataGridView1.Name = "dataGridView1";
+            this.dataGridView1.ReadOnly = true;
+            this.dataGridView1.RowHeadersWidth = 10;
+            this.dataGridView1.RowTemplate.Height = 24;
+            this.dataGridView1.Size = new System.Drawing.Size(554, 158);
+            this.dataGridView1.TabIndex = 3;
             // 
             // Column1
             // 
@@ -291,6 +291,7 @@
             this.Column2.MinimumWidth = 6;
             this.Column2.Name = "Column2";
             this.Column2.ReadOnly = true;
+            this.Column2.Width = 110;
             // 
             // Column3
             // 
@@ -321,6 +322,7 @@
             this.Column5.MinimumWidth = 6;
             this.Column5.Name = "Column5";
             this.Column5.ReadOnly = true;
+            this.Column5.Width = 110;
             // 
             // Column6
             // 
@@ -328,7 +330,7 @@
             this.Column6.MinimumWidth = 6;
             this.Column6.Name = "Column6";
             this.Column6.ReadOnly = true;
-            this.Column6.Width = 120;
+            this.Column6.Width = 110;
             // 
             // Column7
             // 
@@ -336,7 +338,7 @@
             this.Column7.MinimumWidth = 6;
             this.Column7.Name = "Column7";
             this.Column7.ReadOnly = true;
-            this.Column7.Width = 120;
+            this.Column7.Width = 110;
             // 
             // Column8
             // 
@@ -347,7 +349,7 @@
             this.Column8.MinimumWidth = 6;
             this.Column8.Name = "Column8";
             this.Column8.ReadOnly = true;
-            this.Column8.Width = 120;
+            this.Column8.Width = 110;
             // 
             // Column9
             // 

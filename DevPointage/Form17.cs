@@ -29,6 +29,8 @@ namespace DevPointage
 
             ConfigureDataGridView(tableau);
             ConfigureDataGridView(entet2);
+
+            AfficherDernierTelechargement();
         }
 
         private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
@@ -137,12 +139,12 @@ namespace DevPointage
 
         private void load_affectation_data()
         {
-            
-                string query = "SELECT c_affect, lib_affect FROM Affectation";
-               
+
+            string query = "SELECT c_affect, lib_affect FROM Affectation ORDER BY lib_affect";
 
 
-                        DataTable dt = ConnectSqlServer.ExecuteSelect(query);
+
+            DataTable dt = ConnectSqlServer.ExecuteSelect(query);
             
 
                         cb_structure.DisplayMember = "lib_affect"; // ما يظهر للمستخدم
@@ -422,8 +424,11 @@ namespace DevPointage
                     entetRow.Cells[8].Style.ForeColor = Color.Red;
                 }
             }
+            // نحفظ معطيات هذه المعاينة: الطباعة تعتمد عليها لا على الحقول الحالية
+            dateApercu = jour;
+            structureApercu = ch_structure.Checked ? cb_structure.Text : "";
 
-
+            AfficherDernierTelechargement();
         }
          
        
@@ -472,17 +477,24 @@ namespace DevPointage
         }
 
         public DataSet ds;
-
+        private DateTime dateApercu;
+        private string structureApercu = "";
 
         //public Reports.XtraReport_PointageJR XtraReport_PointageJR1 = new Reports.XtraReport_PointageJR();
         private void bt_imprimer_Click(object sender, EventArgs e)
         {
+            if (entet2.Rows.Count == 0)
+            {
+                XtraMessageBox.Show("الرجاء إجراء معاينة أولاً", "تنبيه",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             //Form2.fn_imprission = new Form_imprission();
             ds = new DataSet1();
             ds.Tables["dts_pointage"].Clear();
 
             // يفضل التأكد من وجود أسطر قبل البدء
-            for (int i = 0; i < entet2.RowCount; i++)
+            for (int i = 0; i < entet2.Rows.Count; i++)
             {
                 // دالة مساعدة لتجنب التكرار والتعامل مع القيم الفارغة
                 ds.Tables["dts_pointage"].Rows.Add(
@@ -498,8 +510,8 @@ namespace DevPointage
                     cb_structure.Text,
                     GetCellValue(tableau, i, 0),
                     GetCellValue(tableau, i, 1),
-                    date_jour.Value.ToString("d"),
-                    date_jour.Value.ToString("MMMM", new System.Globalization.CultureInfo("ar-AR"))
+                    dateApercu.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                    dateApercu.ToString("MMMM", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))
                 );
             }
 
@@ -507,7 +519,7 @@ namespace DevPointage
             var report = new Reports.XtraReport_PointageJR();
             report.DataSource = ds;
             report.RequestParameters = false;
-
+            report.DernierTelechargement = lb_max_date_telechargement.Text;
             // ✅ نافذة طباعة جديدة أيضاً
             using (var frm = new Form_imprission())
             {
@@ -692,6 +704,50 @@ namespace DevPointage
                 if (!string.IsNullOrEmpty(m)) res.Add(m);
             }
             return res;
+        }
+        private void AfficherDernierTelechargement()
+        {
+            string texte = "—";
+            int manques = int.MaxValue;     // لا يوجد تحميل = أقصى تنبيه
+
+            DataTable dt = ConnectSqlServer.ExecuteSelect(
+                "SELECT MAX(DATE_TELECHARGEMENT) AS d FROM CHARGEMENT_POITEUSE");
+
+            if (dt != null && dt.Rows.Count > 0 && dt.Rows[0]["d"] != DBNull.Value)
+            {
+                // العمود datetime يخزّن توقيت السيرفر المحلي (GETDATE): لا حاجة لتحويل UTC
+                DateTime local = Convert.ToDateTime(dt.Rows[0]["d"]);
+                texte = local.ToString("dd/MM/yyyy HH:mm");
+                manques = JoursOuvresSansTelechargement(local);
+            }
+
+            lb_max_date_telechargement.Text = "Dernier téléchargement : " + texte;
+
+            if (manques == 0)
+            {
+                lb_max_date_telechargement.Appearance.Options.UseForeColor = false;   // اللون الافتراضي
+                lb_max_date_telechargement.ToolTip = null;
+            }
+            else
+            {
+                lb_max_date_telechargement.Appearance.ForeColor = manques == 1 ? Color.DarkOrange : Color.Red;
+                lb_max_date_telechargement.Appearance.Options.UseForeColor = true;
+                lb_max_date_telechargement.ToolTip = manques == int.MaxValue
+                    ? "Aucun téléchargement enregistré."
+                    : manques + " jour(s) ouvré(s) sans téléchargement : les données peuvent être incomplètes.";
+            }
+        }
+
+        // عدد أيام العمل (غير الجمعة والسبت) التي مضت بين يوم آخر تحميل واليوم، دون احتسابهما
+        private int JoursOuvresSansTelechargement(DateTime dernierLocal)
+        {
+            int manques = 0;
+            for (DateTime d = dernierLocal.Date.AddDays(1); d < DateTime.Today; d = d.AddDays(1))
+            {
+                if (d.DayOfWeek != DayOfWeek.Friday && d.DayOfWeek != DayOfWeek.Saturday)
+                    manques++;
+            }
+            return manques;
         }
     }
     }
