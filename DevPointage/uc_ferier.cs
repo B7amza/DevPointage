@@ -48,7 +48,7 @@ namespace DevPointage
             // ✅ إنشاء نموذج جديد بشكل آمن باستخدام using
             using (var frmFerier = new Form26())
             {
-                Form12.insertion_modification = 0; // Insertion mode
+                Form26.insertion_modification = 0; // Insertion mode
 
                 // إعداد واجهة النموذج
                 frmFerier.Text = "Ajouter une date fériée";
@@ -134,16 +134,17 @@ namespace DevPointage
 
             // ✅ الحصول على التاريخ المحدد (المفتاح الأساسي)
             // ملاحظة: نستخدم نفس أسماء الأعمدة المستعارة (Aliases) المحددة في استعلام التحميل
-            string dateStr = gridView.GetFocusedRowCellValue("Date Ferie")?.ToString();
+            object dateVal = gridView.GetFocusedRowCellValue("Date Ferie");
             string libStr = gridView.GetFocusedRowCellValue("Nom de Jour")?.ToString();
 
-            if (string.IsNullOrWhiteSpace(dateStr))
+            if (dateVal == null || dateVal == DBNull.Value)
             {
                 XtraMessageBox.Show("La date sélectionnée est invalide.",
                                   "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-
+            DateTime dateF = Convert.ToDateTime(dateVal).Date;
+            string dateStr = dateF.ToString("dd/MM/yyyy");   // للعرض في رسالة التأكيد فقط
             // ✅ تأكيد الحذف (مع عرض البيان واليوم للحذر)
             DialogResult dr = XtraMessageBox.Show(
                 $"Voulez-vous vraiment supprimer cette journée fériée ?\n\n" +

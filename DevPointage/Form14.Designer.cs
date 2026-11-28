@@ -34,7 +34,10 @@
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle4 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle5 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle6 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle7 = new System.Windows.Forms.DataGridViewCellStyle();
             this.groupControl1 = new DevExpress.XtraEditors.GroupControl();
+            this.bt_imprimer = new System.Windows.Forms.Button();
+            this.bt_apercu = new System.Windows.Forms.Button();
             this.bt_recherche = new System.Windows.Forms.Button();
             this.txt_annee = new System.Windows.Forms.TextBox();
             this.labelControl2 = new DevExpress.XtraEditors.LabelControl();
@@ -47,8 +50,7 @@
             this.entet2 = new System.Windows.Forms.DataGridView();
             this.panel2 = new System.Windows.Forms.Panel();
             this.dataGridView1 = new System.Windows.Forms.DataGridView();
-            this.bt_imprimer = new System.Windows.Forms.Button();
-            this.bt_apercu = new System.Windows.Forms.Button();
+            this.lb_max_date_telechargement = new DevExpress.XtraEditors.LabelControl();
             this.Column1 = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Column2 = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Column3 = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -68,6 +70,7 @@
             this.groupControl1.SuspendLayout();
             this.panel1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.entet2)).BeginInit();
+            this.panel2.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView1)).BeginInit();
             this.SuspendLayout();
             // 
@@ -88,6 +91,26 @@
             this.groupControl1.Size = new System.Drawing.Size(791, 158);
             this.groupControl1.TabIndex = 0;
             this.groupControl1.Text = "Filtre Par ...";
+            // 
+            // bt_imprimer
+            // 
+            this.bt_imprimer.Image = global::DevPointage.Properties.Resources.print2;
+            this.bt_imprimer.Location = new System.Drawing.Point(708, 98);
+            this.bt_imprimer.Name = "bt_imprimer";
+            this.bt_imprimer.Size = new System.Drawing.Size(65, 49);
+            this.bt_imprimer.TabIndex = 23;
+            this.bt_imprimer.UseVisualStyleBackColor = true;
+            this.bt_imprimer.Click += new System.EventHandler(this.bt_imprimer_Click);
+            // 
+            // bt_apercu
+            // 
+            this.bt_apercu.Image = global::DevPointage.Properties.Resources.zoom;
+            this.bt_apercu.Location = new System.Drawing.Point(637, 98);
+            this.bt_apercu.Name = "bt_apercu";
+            this.bt_apercu.Size = new System.Drawing.Size(65, 49);
+            this.bt_apercu.TabIndex = 22;
+            this.bt_apercu.UseVisualStyleBackColor = true;
+            this.bt_apercu.Click += new System.EventHandler(this.bt_apercu_Click);
             // 
             // bt_recherche
             // 
@@ -187,7 +210,7 @@
             this.panel1.Controls.Add(this.entet2);
             this.panel1.Location = new System.Drawing.Point(13, 200);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(1262, 579);
+            this.panel1.Size = new System.Drawing.Size(1361, 579);
             this.panel1.TabIndex = 1;
             // 
             // entet2
@@ -218,16 +241,17 @@
             this.entet2.RowHeadersWidth = 10;
             this.entet2.RowTemplate.Height = 24;
             this.entet2.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-            this.entet2.Size = new System.Drawing.Size(1262, 579);
+            this.entet2.Size = new System.Drawing.Size(1361, 579);
             this.entet2.TabIndex = 0;
             // 
             // panel2
             // 
             this.panel2.BackColor = System.Drawing.Color.White;
+            this.panel2.Controls.Add(this.lb_max_date_telechargement);
             this.panel2.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.panel2.Location = new System.Drawing.Point(0, 801);
+            this.panel2.Location = new System.Drawing.Point(0, 791);
             this.panel2.Name = "panel2";
-            this.panel2.Size = new System.Drawing.Size(1307, 52);
+            this.panel2.Size = new System.Drawing.Size(1386, 52);
             this.panel2.TabIndex = 2;
             // 
             // dataGridView1
@@ -238,28 +262,19 @@
             this.dataGridView1.ReadOnly = true;
             this.dataGridView1.RowHeadersWidth = 10;
             this.dataGridView1.RowTemplate.Height = 24;
-            this.dataGridView1.Size = new System.Drawing.Size(455, 158);
+            this.dataGridView1.Size = new System.Drawing.Size(554, 158);
             this.dataGridView1.TabIndex = 3;
             // 
-            // bt_imprimer
+            // lb_max_date_telechargement
             // 
-            this.bt_imprimer.Image = global::DevPointage.Properties.Resources.print2;
-            this.bt_imprimer.Location = new System.Drawing.Point(708, 98);
-            this.bt_imprimer.Name = "bt_imprimer";
-            this.bt_imprimer.Size = new System.Drawing.Size(65, 49);
-            this.bt_imprimer.TabIndex = 23;
-            this.bt_imprimer.UseVisualStyleBackColor = true;
-            this.bt_imprimer.Click += new System.EventHandler(this.bt_imprimer_Click);
-            // 
-            // bt_apercu
-            // 
-            this.bt_apercu.Image = global::DevPointage.Properties.Resources.zoom;
-            this.bt_apercu.Location = new System.Drawing.Point(637, 98);
-            this.bt_apercu.Name = "bt_apercu";
-            this.bt_apercu.Size = new System.Drawing.Size(65, 49);
-            this.bt_apercu.TabIndex = 22;
-            this.bt_apercu.UseVisualStyleBackColor = true;
-            this.bt_apercu.Click += new System.EventHandler(this.bt_apercu_Click);
+            this.lb_max_date_telechargement.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
+            this.lb_max_date_telechargement.Appearance.Font = new System.Drawing.Font("Tahoma", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lb_max_date_telechargement.Appearance.Options.UseFont = true;
+            this.lb_max_date_telechargement.Location = new System.Drawing.Point(881, 16);
+            this.lb_max_date_telechargement.Name = "lb_max_date_telechargement";
+            this.lb_max_date_telechargement.Size = new System.Drawing.Size(255, 24);
+            this.lb_max_date_telechargement.TabIndex = 23;
+            this.lb_max_date_telechargement.Text = "dernier date telechargement";
             // 
             // Column1
             // 
@@ -270,6 +285,8 @@
             // 
             // Column2
             // 
+            dataGridViewCellStyle1.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            this.Column2.DefaultCellStyle = dataGridViewCellStyle1;
             this.Column2.HeaderText = "Le";
             this.Column2.MinimumWidth = 6;
             this.Column2.Name = "Column2";
@@ -277,27 +294,29 @@
             // 
             // Column3
             // 
-            dataGridViewCellStyle1.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            this.Column3.DefaultCellStyle = dataGridViewCellStyle1;
+            dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            this.Column3.DefaultCellStyle = dataGridViewCellStyle2;
             this.Column3.HeaderText = "Entreé";
             this.Column3.MinimumWidth = 6;
             this.Column3.Name = "Column3";
             this.Column3.ReadOnly = true;
+            this.Column3.Width = 110;
             // 
             // Column4
             // 
-            dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            dataGridViewCellStyle2.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(192)))), ((int)(((byte)(192)))), ((int)(((byte)(255)))));
-            this.Column4.DefaultCellStyle = dataGridViewCellStyle2;
+            dataGridViewCellStyle3.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            dataGridViewCellStyle3.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(192)))), ((int)(((byte)(192)))), ((int)(((byte)(255)))));
+            this.Column4.DefaultCellStyle = dataGridViewCellStyle3;
             this.Column4.HeaderText = "";
             this.Column4.MinimumWidth = 6;
             this.Column4.Name = "Column4";
             this.Column4.ReadOnly = true;
+            this.Column4.Width = 110;
             // 
             // Column5
             // 
-            dataGridViewCellStyle3.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            this.Column5.DefaultCellStyle = dataGridViewCellStyle3;
+            dataGridViewCellStyle4.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            this.Column5.DefaultCellStyle = dataGridViewCellStyle4;
             this.Column5.HeaderText = "Retard (m)";
             this.Column5.MinimumWidth = 6;
             this.Column5.Name = "Column5";
@@ -309,6 +328,7 @@
             this.Column6.MinimumWidth = 6;
             this.Column6.Name = "Column6";
             this.Column6.ReadOnly = true;
+            this.Column6.Width = 120;
             // 
             // Column7
             // 
@@ -316,32 +336,35 @@
             this.Column7.MinimumWidth = 6;
             this.Column7.Name = "Column7";
             this.Column7.ReadOnly = true;
+            this.Column7.Width = 120;
             // 
             // Column8
             // 
-            dataGridViewCellStyle4.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            dataGridViewCellStyle4.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(192)))), ((int)(((byte)(192)))), ((int)(((byte)(255)))));
-            this.Column8.DefaultCellStyle = dataGridViewCellStyle4;
+            dataGridViewCellStyle5.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            dataGridViewCellStyle5.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(192)))), ((int)(((byte)(192)))), ((int)(((byte)(255)))));
+            this.Column8.DefaultCellStyle = dataGridViewCellStyle5;
             this.Column8.HeaderText = "";
             this.Column8.MinimumWidth = 6;
             this.Column8.Name = "Column8";
             this.Column8.ReadOnly = true;
+            this.Column8.Width = 120;
             // 
             // Column9
             // 
-            dataGridViewCellStyle5.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            this.Column9.DefaultCellStyle = dataGridViewCellStyle5;
+            dataGridViewCellStyle6.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            this.Column9.DefaultCellStyle = dataGridViewCellStyle6;
             this.Column9.HeaderText = "Sortie";
             this.Column9.MinimumWidth = 6;
             this.Column9.Name = "Column9";
             this.Column9.ReadOnly = true;
+            this.Column9.Width = 110;
             // 
             // Column10
             // 
-            dataGridViewCellStyle6.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            dataGridViewCellStyle6.BackColor = System.Drawing.Color.Orange;
-            this.Column10.DefaultCellStyle = dataGridViewCellStyle6;
-            this.Column10.HeaderText = "Heurs Supp (H)";
+            dataGridViewCellStyle7.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            dataGridViewCellStyle7.BackColor = System.Drawing.Color.Orange;
+            this.Column10.DefaultCellStyle = dataGridViewCellStyle7;
+            this.Column10.HeaderText = "Heures Supp ";
             this.Column10.MinimumWidth = 6;
             this.Column10.Name = "Column10";
             this.Column10.ReadOnly = true;
@@ -395,7 +418,7 @@
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(1307, 853);
+            this.ClientSize = new System.Drawing.Size(1386, 843);
             this.Controls.Add(this.dataGridView1);
             this.Controls.Add(this.panel2);
             this.Controls.Add(this.panel1);
@@ -409,6 +432,8 @@
             this.groupControl1.PerformLayout();
             this.panel1.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.entet2)).EndInit();
+            this.panel2.ResumeLayout(false);
+            this.panel2.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView1)).EndInit();
             this.ResumeLayout(false);
 
@@ -431,6 +456,7 @@
         public System.Windows.Forms.Button bt_apercu;
         private System.Windows.Forms.DataGridView dataGridView1;
         public System.Windows.Forms.Button bt_imprimer;
+        private DevExpress.XtraEditors.LabelControl lb_max_date_telechargement;
         private System.Windows.Forms.DataGridViewTextBoxColumn Column1;
         private System.Windows.Forms.DataGridViewTextBoxColumn Column2;
         private System.Windows.Forms.DataGridViewTextBoxColumn Column3;
