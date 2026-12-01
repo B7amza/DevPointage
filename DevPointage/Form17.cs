@@ -507,7 +507,7 @@ namespace DevPointage
                     GetCellValue(entet2, i, 6),
                     GetCellValue(entet2, i, 7),
                     GetCellValue(entet2, i, 8),
-                    cb_structure.Text,
+                    structureApercu,
                     GetCellValue(tableau, i, 0),
                     GetCellValue(tableau, i, 1),
                     dateApercu.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
