@@ -218,6 +218,7 @@
             this.bt_backup.Id = 16;
             this.bt_backup.ImageOptions.LargeImage = ((System.Drawing.Image)(resources.GetObject("bt_backup.ImageOptions.LargeImage")));
             this.bt_backup.Name = "bt_backup";
+            this.bt_backup.ItemClick += new DevExpress.XtraBars.ItemClickEventHandler(this.bt_backup_ItemClick);
             // 
             // ribbonPage1
             // 

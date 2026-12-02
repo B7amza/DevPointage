@@ -33,6 +33,7 @@ namespace DevPointage
         static public Form16 fn_gerer_pointeuse;
         static public Form17 fn_pointage_journalier;
         static public Form23 fn_temps_employee;
+        static public Form25 fn_backup;
         static public Form_imprission fn_imprission;
 
 
@@ -154,6 +155,13 @@ namespace DevPointage
             fn_temps_employee = new Form23();
             fn_temps_employee.ShowDialog();
             fn_temps_employee.Dispose();
+        }
+
+        private void bt_backup_ItemClick(object sender, ItemClickEventArgs e)
+        {
+            fn_backup = new Form25();
+            fn_backup.ShowDialog();
+            fn_backup.Dispose();
         }
     }
 }
