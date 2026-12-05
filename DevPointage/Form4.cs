@@ -19,6 +19,8 @@ namespace DevPointage
             ConnectSqlServer.Initialized();
         }
         CZKEM zkDevice = new CZKEM(); // كائن الاتصال بالجهاز
+        private readonly ToolTip toolTip = new ToolTip();
+
         private void Form4_Load(object sender, EventArgs e)
         {
             try
@@ -178,8 +180,8 @@ namespace DevPointage
 
             if (!SauvegarderPointages(allData, out int nouveaux, out int doublons, out int invalides, out string erreur))
             {
-                XtraMessageBox.Show($"توقف الحفظ بسبب خطأ في قاعدة البيانات:\n{erreur}\n\nتم حفظ {nouveaux} سجل قبل التوقف.",
-                                    "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                XtraMessageBox.Show($"فشل الحفظ في قاعدة البيانات:\n{erreur}\n\nلم يُحفظ أي سجل (تم التراجع عن العملية).",
+                                         "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -255,8 +257,8 @@ namespace DevPointage
 
                     if (!SauvegarderPointages(dt, out int nouveaux, out int doublons, out int invalides, out string erreur))
                     {
-                        XtraMessageBox.Show($"توقف الحفظ بسبب خطأ في قاعدة البيانات:\n{erreur}\n\nتم حفظ {nouveaux} سجل قبل التوقف.",
-                                            "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        XtraMessageBox.Show($"فشل الحفظ في قاعدة البيانات:\n{erreur}\n\nلم يُحفظ أي سجل (تم التراجع عن العملية).",
+                                                    "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
 
@@ -413,7 +415,12 @@ namespace DevPointage
             if (result != DialogResult.Yes) return;
             string query = "DELETE FROM POINTEUSE WHERE ADRESSE_IP = @ip";
             var param = new SqlParameter("@ip", ip);
-            int rowsAffected = ConnectSqlServer.ExecuteNonQuery(query, param);
+            if (!ConnectSqlServer.TryExecuteNonQuery(query, new[] { param }, out int rowsAffected, out string error))
+            {
+                XtraMessageBox.Show("❌ فشل حذف الجهاز:\n" + error, "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
             if (rowsAffected > 0)
             {
                 XtraMessageBox.Show("✅ تم حذف الجهاز بنجاح.", "Succès", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -421,42 +428,43 @@ namespace DevPointage
             }
             else
             {
-                XtraMessageBox.Show("❌ فشل في حذف الجهاز. قد يكون غير موجود.", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                XtraMessageBox.Show("الجهاز غير موجود (ربما حُذف مسبقاً).", "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Form4_Load(null, null);
             }
         }
 
         private void bt_telechargerD_MouseHover(object sender, EventArgs e)
         {
             // عرض تلميح عند المرور على زر تحميل البيانات
-            ToolTip toolTip = new ToolTip();
+            
             toolTip.SetToolTip(bt_telechargerD, "تحميل بيانات الحضور من الأجهزة المحددة في القائمة.");
         }
 
         private void bt_ajouter_MouseHover(object sender, EventArgs e)
         {
             // عرض تلميح عند المرور على زر إضافة جهاز
-            ToolTip toolTip = new ToolTip();
+            
             toolTip.SetToolTip(bt_ajouter, "إضافة جهاز جديد إلى القائمة.");
         }
 
         private void bt_supprimer_MouseHover(object sender, EventArgs e)
         {
             // عرض تلميح عند المرور على زر حذف جهاز
-            ToolTip toolTip = new ToolTip();
+            
             toolTip.SetToolTip(bt_supprimer, "حذف الجهاز المحدد من القائمة.");
         }
 
         private void btnSupprimerLogs_MouseHover(object sender, EventArgs e)
         {
             // عرض تلميح عند المرور على زر حذف سجلات الحضور
-            ToolTip toolTip = new ToolTip();
+            
             toolTip.SetToolTip(btnSupprimerLogs, "احذر! هذا سيؤدي إلى حذف جميع سجلات الحضور من الجهاز المحدد.");
         }
 
         private void bt_telechargerAttlog_MouseHover(object sender, EventArgs e)
         {
             // عرض تلميح عند المرور على زر تحميل ملف attlog
-            ToolTip toolTip = new ToolTip();
+            
             toolTip.SetToolTip(bt_telechargerAttlog, "تحميل بيانات الحضور من ملف attlog الذي يحتوي على سجلات الحضور.");
         }
 
@@ -527,61 +535,48 @@ namespace DevPointage
 
         // تحفظ التمريرات: تعدّ الجديد والمكرر وغير الصالح، وتتوقف عند أول خطأ في القاعدة
         private bool SauvegarderPointages(DataTable dt, out int nouveaux, out int doublons,
-                                          out int invalides, out string erreur)
+                                  out int invalides, out string erreur)
         {
             nouveaux = 0; doublons = 0; invalides = 0; erreur = null;
 
-            string query = @"
-        IF NOT EXISTS (SELECT 1 FROM CHARGEMENT_POITEUSE
-                       WHERE MATRI = @matri AND DATE_POINTAGE = @dateP AND HEURS_POINTAGE = @hourP)
-        BEGIN
-            INSERT INTO CHARGEMENT_POITEUSE (MATRI, DATE_POINTAGE, HEURS_POINTAGE, DATE_TELECHARGEMENT)
-            VALUES (@matri, @dateP, @hourP, GETDATE())
-        END";
+            // 1) نفصل الصالح عن غير الصالح (MATRI من نوع char(5): الأطول لا يُحفظ)
+            DataTable valides = NouvelleTableLogs();
 
-            progressBar1.Minimum = 0;
-            progressBar1.Maximum = Math.Max(dt.Rows.Count, 1);
-            progressBar1.Value = 0;
+            foreach (DataRow row in dt.Rows)
+            {
+                string matricule = row["Matricule"]?.ToString().Trim();
+                string heure = row["Heure_Pointage"]?.ToString().Trim();
+
+                if (string.IsNullOrEmpty(matricule) || matricule.Length > 5
+                    || row["Date_Pointage"] == DBNull.Value || string.IsNullOrEmpty(heure))
+                {
+                    invalides++;
+                    continue;
+                }
+
+                valides.Rows.Add(matricule, Convert.ToDateTime(row["Date_Pointage"]).Date, heure);
+            }
+
+            if (valides.Rows.Count == 0) return true;
+
+            // 2) حفظ دفعة واحدة (شريط متحرك بدل شريط تقدم لكل سجل)
+            progressBar1.Style = ProgressBarStyle.Marquee;
             progressBar1.Visible = true;
+            Cursor = Cursors.WaitCursor;
+            Application.DoEvents();
 
             try
             {
-                foreach (DataRow row in dt.Rows)
-                {
-                    string matricule = row["Matricule"]?.ToString().Trim();
-                    string heure = row["Heure_Pointage"]?.ToString().Trim();
+                if (!ConnectSqlServer.TryInsertPointages(valides, out nouveaux, out erreur))
+                    return false;
 
-                    // MATRI من نوع char(5): رقم أطول لا يمكن حفظه
-                    if (string.IsNullOrEmpty(matricule) || matricule.Length > 5
-                        || row["Date_Pointage"] == DBNull.Value || string.IsNullOrEmpty(heure))
-                    {
-                        invalides++;
-                    }
-                    else
-                    {
-                        SqlParameter[] parameters = {
-                    // نفس نوع العمود تماماً، فلا يُحوَّل العمود إلى nvarchar عند كل مقارنة
-                    new SqlParameter("@matri", SqlDbType.Char, 5) { Value = matricule },
-                    new SqlParameter("@dateP", SqlDbType.Date) { Value = Convert.ToDateTime(row["Date_Pointage"]).Date },
-                    new SqlParameter("@hourP", SqlDbType.VarChar, 5) { Value = heure }
-                };
-
-                        if (!ConnectSqlServer.TryExecuteNonQuery(query, parameters, out int rows, out string err))
-                        {
-                            erreur = err;
-                            return false;      // نتوقف: لا آلاف الرسائل
-                        }
-
-                        if (rows > 0) nouveaux++; else doublons++;
-                    }
-
-                    if (progressBar1.Value < progressBar1.Maximum) progressBar1.Value++;
-                    Application.DoEvents();
-                }
+                doublons = valides.Rows.Count - nouveaux;
                 return true;
             }
             finally
             {
+                Cursor = Cursors.Default;
+                progressBar1.Style = ProgressBarStyle.Blocks;
                 progressBar1.Visible = false;
             }
         }

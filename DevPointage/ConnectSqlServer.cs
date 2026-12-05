@@ -164,6 +164,67 @@ namespace DevPointage
                 CloseConnection();
             }
         }
+        // تحفظ تمريرات كثيرة دفعة واحدة: تنسخها إلى جدول مؤقت ثم تدرج ما لا يوجد منها بعد
+        // (معاملة واحدة: عند أي فشل لا يُحفظ شيء)
+        public static bool TryInsertPointages(DataTable pointages, out int nouveaux, out string error)
+        {
+            nouveaux = 0;
+            error = null;
+
+            try
+            {
+                using (SqlConnection cn = new SqlConnection(constring))
+                {
+                    cn.Open();
+
+                    using (SqlTransaction tx = cn.BeginTransaction())
+                    {
+                        // جدول مؤقت بنفس أنواع أعمدة الجدول الأصلي
+                        using (SqlCommand create = new SqlCommand(
+                            @"CREATE TABLE #pointages (
+                          MATRI char(5) NOT NULL,
+                          DATE_POINTAGE date NOT NULL,
+                          HEURS_POINTAGE varchar(5) NOT NULL)", cn, tx))
+                        {
+                            create.ExecuteNonQuery();
+                        }
+
+                        using (SqlBulkCopy bulk = new SqlBulkCopy(cn, SqlBulkCopyOptions.Default, tx))
+                        {
+                            bulk.DestinationTableName = "#pointages";
+                            bulk.BulkCopyTimeout = 120;
+                            bulk.ColumnMappings.Add("Matricule", "MATRI");
+                            bulk.ColumnMappings.Add("Date_Pointage", "DATE_POINTAGE");
+                            bulk.ColumnMappings.Add("Heure_Pointage", "HEURS_POINTAGE");
+                            bulk.WriteToServer(pointages);
+                        }
+
+                        // DISTINCT: يحمي من تكرار نفس التمريرة داخل الدفعة نفسها (جهازان أو سطران متطابقان)
+                        using (SqlCommand insert = new SqlCommand(
+                            @"INSERT INTO CHARGEMENT_POITEUSE (MATRI, DATE_POINTAGE, HEURS_POINTAGE, DATE_TELECHARGEMENT)
+                      SELECT DISTINCT t.MATRI, t.DATE_POINTAGE, t.HEURS_POINTAGE, GETDATE()
+                      FROM #pointages t
+                      WHERE NOT EXISTS (SELECT 1 FROM CHARGEMENT_POITEUSE c
+                                        WHERE c.MATRI = t.MATRI
+                                          AND c.DATE_POINTAGE = t.DATE_POINTAGE
+                                          AND c.HEURS_POINTAGE = t.HEURS_POINTAGE)", cn, tx))
+                        {
+                            insert.CommandTimeout = 120;
+                            nouveaux = insert.ExecuteNonQuery();
+                        }
+
+                        tx.Commit();
+                    }
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                nouveaux = 0;
+                error = ex.Message;
+                return false;
+            }
+        }
         // -------------------------
         // حفظ بيانات الاتصال
         // -------------------------
@@ -179,5 +240,7 @@ namespace DevPointage
 
             Interaction.MsgBox("Les paramètres de connexion à SQL Server sont enregistrés.", MsgBoxStyle.Information);
         }
+
+        
     }
 }
