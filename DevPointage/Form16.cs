@@ -5,12 +5,11 @@ using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Linq;
-using System.Reflection.Emit;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using zkemkeeper;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement;
+
 
 namespace DevPointage
 {
@@ -97,21 +96,21 @@ namespace DevPointage
 
                 if (string.IsNullOrEmpty(ip))
                 {
-                    MessageBox.Show("الرجاء اختيار جهاز من القائمة");
+                    XtraMessageBox.Show("الرجاء اختيار جهاز من القائمة");
                     return;
                 }
                 SafeDisconnect();   // يغلق أي اتصال قديم بأمان
 
-                bool isConnected = zkDevice.Connect_Net(ip, port);
-                // قطع الاتصال إذا كان متصل مسبقاً
-                if (isConnected)
-                {
-                    zkDevice.Disconnect();
-                    isConnected = false;
-                }
+                //bool isConnected = zkDevice.Connect_Net(ip, port);
+                //// قطع الاتصال إذا كان متصل مسبقاً
+                //if (isConnected)
+                //{
+                //    zkDevice.Disconnect();
+                //    isConnected = false;
+                //}
 
                 // محاولة الاتصال
-                isConnected = zkDevice.Connect_Net(ip, port);
+                bool isConnected = zkDevice.Connect_Net(ip, port);
 
                 if (isConnected)
                 {
@@ -174,18 +173,7 @@ namespace DevPointage
                         XtraMessageBox.Show("فشل في ضبط توقيت الجهاز.");
                     }
 
-                    // أو 2) نحدد وقت مخصص (مثلاً: 2025-09-16 15:30:00)
-                    /*
-                    int year = 2025, month = 9, day = 16, hour = 15, minute = 30, second = 0;
-                    if (zkDevice.SetDeviceTime2(machineNumber, year, month, day, hour, minute, second))
-                    {
-                        MessageBox.Show("تم ضبط التوقيت المخصص بنجاح.");
-                    }
-                    else
-                    {
-                        MessageBox.Show("فشل في ضبط التوقيت المخصص.");
-                    }
-                    */
+                   
 
                     zkDevice.Disconnect();
                 }
@@ -265,6 +253,10 @@ namespace DevPointage
             {
                 XtraMessageBox.Show("خطأ: " + ex.Message);
             }
+            finally
+            {
+                SafeDisconnect();
+            }
         }
 
         private void bt_privilege_Click(object sender, EventArgs e)
@@ -300,12 +292,21 @@ namespace DevPointage
                 int port = 4370;
                 if (zkDevice.Connect_Net(ip, port))
                 {
-                    // تحذير: آخر مشرف على الجهاز (الفحص بعد الاتصال لأنه يقرأ من الجهاز)
-                    if (newPrivilege == 0 && CompterAdmins() <= 1)
+                    // تحذير: عدد المشرفين على الجهاز (الفحص بعد الاتصال لأنه يقرأ من الجهاز)
+                    if (newPrivilege == 0)
                     {
-                        DialogResult dr = XtraMessageBox.Show(
-                            "هذا هو المشرف الوحيد على الجهاز.\nإذا حوّلته إلى مستخدم عادي ستصبح قائمة الجهاز مفتوحة للجميع.\nهل تريد المتابعة؟",
-                            "تنبيه", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                        int nbAdmins = CompterAdmins();   // العدد الحالي (يشمل هذا المستخدم)
+
+                        string msg = "عدد المشرفين الحاليين على الجهاز: " + nbAdmins
+                                   + "\nبعد هذا التحويل سيصبح: " + Math.Max(0, nbAdmins - 1);
+
+                        if (nbAdmins <= 1)
+                            msg += "\n\nهذا هو المشرف الوحيد: ستصبح قائمة الجهاز مفتوحة للجميع.";
+
+                        msg += "\n\nهل تريد المتابعة؟";
+
+                        DialogResult dr = XtraMessageBox.Show(msg, "تنبيه",
+                                                              MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                         if (dr == DialogResult.No) return;   // finally يقطع الاتصال
                     }
 
@@ -352,13 +353,18 @@ namespace DevPointage
 
                 if (string.IsNullOrEmpty(sourceIP) || string.IsNullOrEmpty(destIP))
                 {
-                    MessageBox.Show("يرجى اختيار الجهازين.");
+                    XtraMessageBox.Show("يرجى اختيار الجهازين.");
                     return;
                 }
-
+                if (sourceIP == destIP)
+                {
+                    XtraMessageBox.Show("الجهاز المصدر والجهاز الوجهة هما نفس الجهاز.", "تنبيه",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 if (gridView1.FocusedRowHandle < 0)
                 {
-                    MessageBox.Show("يرجى اختيار مستخدم.");
+                    XtraMessageBox.Show("يرجى اختيار مستخدم.");
                     return;
                 }
 
@@ -381,7 +387,7 @@ namespace DevPointage
                 // 1) قراءة البصمات من المصدر
                 if (!zkDevice.Connect_Net(sourceIP, port))
                 {
-                    MessageBox.Show("فشل الاتصال بالجهاز المصدر.");
+                    XtraMessageBox.Show("فشل الاتصال بالجهاز المصدر.");
                     return;
                 }
 
@@ -416,7 +422,7 @@ namespace DevPointage
                 // 2) الكتابة في الوجهة
                 if (!zkDevice.Connect_Net(destIP, port))
                 {
-                    MessageBox.Show("فشل الاتصال بالجهاز الهدف.");
+                    XtraMessageBox.Show("فشل الاتصال بالجهاز الهدف.");
                     return;
                 }
 
@@ -433,7 +439,7 @@ namespace DevPointage
 
                 if (userExists)
                 {
-                    DialogResult dr = MessageBox.Show(
+                    DialogResult dr = XtraMessageBox.Show(
                         "المستخدم موجود في الجهاز الهدف.\nهل تريد استبداله؟",
                         "تنبيه",
                         MessageBoxButtons.YesNo,
@@ -448,7 +454,7 @@ namespace DevPointage
                     }
                     else
                     {
-                        MessageBox.Show("رقم المستخدم غير صالح.");
+                        XtraMessageBox.Show("رقم المستخدم غير صالح.");
                         return;
                     }
                 }
@@ -457,7 +463,7 @@ namespace DevPointage
 
                 if (!created)
                 {
-                    MessageBox.Show("فشل إنشاء المستخدم.");
+                    XtraMessageBox.Show("فشل إنشاء المستخدم.");
                     return;
                 }
 
@@ -485,7 +491,7 @@ namespace DevPointage
 
                 if (reussies == fingerprints.Count)
                 {
-                    MessageBox.Show("تم نقل المستخدم مع البصمات بنجاح.. ✅");
+                    XtraMessageBox.Show("تم نقل المستخدم مع البصمات بنجاح.. ✅");
                 }
                 else
                 {
@@ -496,7 +502,7 @@ namespace DevPointage
             }
             catch (Exception ex)
             {
-                MessageBox.Show("خطأ: " + ex.Message);
+                XtraMessageBox.Show("خطأ: " + ex.Message);
             }
             finally
             {
@@ -506,108 +512,6 @@ namespace DevPointage
                 progressBar1.Value = 0;
             }
         }
-        //private void bt_transfert_Click(object sender, EventArgs e)
-        //{
-        //    try
-        //    {
-        //        string sourceIP = cb_listepointeuse.SelectedValue?.ToString();
-        //        string destIP = cb_destination.SelectedValue?.ToString();
-
-        //        if (string.IsNullOrEmpty(sourceIP) || string.IsNullOrEmpty(destIP))
-        //        {
-        //            MessageBox.Show("يرجى اختيار الجهازين.");
-        //            return;
-        //        }
-
-        //        if (gridView1.FocusedRowHandle < 0)
-        //        {
-        //            MessageBox.Show("يرجى اختيار مستخدم.");
-        //            return;
-        //        }
-
-        //        string enrollNumber = gridView1.GetFocusedRowCellValue("Matricule").ToString();
-        //        string name = gridView1.GetFocusedRowCellValue("Nom").ToString();
-        //        int privilege = Convert.ToInt32(gridView1.GetFocusedRowCellValue("c_privilege"));
-        //        bool enabled = Convert.ToBoolean(gridView1.GetFocusedRowCellValue("c_enabled"));
-
-        //        int port = 4370;
-
-        //        // 🔹 الاتصال بالجهاز المصدر
-        //        if (!zkDevice.Connect_Net(sourceIP, port))
-        //        {
-        //            MessageBox.Show("فشل الاتصال بالجهاز المصدر.");
-        //            return;
-        //        }
-
-        //        zkDevice.EnableDevice(1, false);
-
-        //        // قراءة البصمات
-        //        List<(int fingerIndex, int flag, string tmpData)> fingerprints = new List<(int, int, string)>();
-
-        //        for (int i = 0; i < 10; i++) // الجهاز يدعم حتى 10 بصمات
-        //        {
-        //            string tmpData = "";
-        //            int flag = 0;
-        //            int tmpLength = 0;
-
-        //            if (zkDevice.GetUserTmpExStr(1, enrollNumber, i, out flag, out tmpData, out tmpLength))
-        //            {
-        //                fingerprints.Add((i, flag, tmpData));
-        //            }
-        //        }
-
-        //        zkDevice.EnableDevice(1, true);
-        //        zkDevice.Disconnect();
-
-        //        // 🔹 الاتصال بالجهاز الهدف
-        //        if (!zkDevice.Connect_Net(destIP, port))
-        //        {
-        //            MessageBox.Show("فشل الاتصال بالجهاز الهدف.");
-        //            return;
-        //        }
-
-        //        zkDevice.EnableDevice(1, false);
-
-        //        // إنشاء المستخدم
-        //        bool userCreated = zkDevice.SSR_SetUserInfo(
-        //            1,
-        //            enrollNumber,
-        //            name,
-        //            "",
-        //            privilege,
-        //            enabled
-        //        );
-
-        //        if (!userCreated)
-        //        {
-        //            MessageBox.Show("فشل إنشاء المستخدم في الجهاز الهدف.");
-        //            zkDevice.EnableDevice(1, true);
-        //            zkDevice.Disconnect();
-        //            return;
-        //        }
-
-        //        // 🔹 نقل البصمات
-        //        foreach (var fp in fingerprints)
-        //        {
-        //            zkDevice.SetUserTmpExStr(
-        //                1,
-        //                enrollNumber,
-        //                fp.fingerIndex,
-        //                fp.flag,
-        //                fp.tmpData
-        //            );
-        //        }
-
-        //        zkDevice.RefreshData(1);
-        //        zkDevice.EnableDevice(1, true);
-        //        zkDevice.Disconnect();
-
-        //        MessageBox.Show("تم نقل المستخدم مع جميع البصمات بنجاح ✅");
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        MessageBox.Show("خطأ: " + ex.Message);
-        //    }
-        //}
+        
     }
 }
