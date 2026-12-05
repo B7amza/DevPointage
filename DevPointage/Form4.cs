@@ -6,6 +6,8 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 using zkemkeeper;
+using System.Collections.Generic;
+using System.Globalization;
 
 namespace DevPointage
 {
@@ -86,10 +88,7 @@ namespace DevPointage
                     "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
 
-            if (tableau.Rows.Count >= Form2.nbr_machine)
-            {
-                bt_ajouter.Enabled = false;
-            }
+            bt_ajouter.Enabled = tableau.Rows.Count < Form2.nbr_machine;
         }
 
         private void simpleButton1_Click(object sender, EventArgs e)
@@ -99,249 +98,179 @@ namespace DevPointage
 
         private void bt_telechargerD_Click(object sender, EventArgs e)
         {
-            ////------------------------1 er methode ------------------------------
-            //gridControl1.DataSource = null;
-            //gridView1.RefreshData();
-
-            //// جدول موحد لتجميع البيانات من جميع الأجهزة
-            //DataTable allData = new DataTable();
-            //allData.Columns.Add("Matricule");
-            //allData.Columns.Add("Date_Pointage");
-            //allData.Columns.Add("Heure_Pointage");
-
-            //// التكرار على الأجهزة المعلمة (checkbox = true)
-            //foreach (DataGridViewRow row in tableau.Rows)
-            //{
-            //    bool isChecked = Convert.ToBoolean(row.Cells[0].Value);
-            //    if (!isChecked) continue;
-
-            //    string ip = row.Cells[1].Value.ToString(); // اسم العمود الذي فيه IP
-            //    int port = 4370; // أو خذه من عمود آخر إن وجد
-
-            //    ZKHelper zk = new ZKHelper();
-            //    DataTable logs = zk.ReadAttendanceLogs(ip, port);
-
-            //    foreach (DataRow dr in logs.Rows)
-            //        allData.Rows.Add(dr.ItemArray);
-            //}
-
-            //// عرض جميع البيانات بعد الانتهاء من قراءة كل الأجهزة
-            //gridControl1.DataSource = allData;
-
-
-
-            //////////////////
-            ///
-            //------------------------ 1ère méthode ------------------------------
-
-            //------------------------1 er methode ------------------------------
             gridControl1.DataSource = null;
             gridView1.RefreshData();
 
-            // جدول موحد لتجميع البيانات من جميع الأجهزة
-            DataTable allData = new DataTable();
-            allData.Columns.Add("Matricule");
-            allData.Columns.Add("Date_Pointage");
-            allData.Columns.Add("Heure_Pointage");
+            var lignes = LignesSelectionnees();
+            if (lignes.Count == 0)
+            {
+                XtraMessageBox.Show("حدّد جهازاً واحداً على الأقل.", "تنبيه",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
-            // --- إعداد شريط التقدم لعملية القراءة من الأجهزة ---
+            DataTable allData = NouvelleTableLogs();
+            int dateInvalide = 0;
+            int appareilsOk = 0;
+
             progressBar1.Minimum = 0;
-            progressBar1.Maximum = tableau.Rows.Count;
+            progressBar1.Maximum = lignes.Count;
             progressBar1.Value = 0;
             progressBar1.Visible = true;
 
-
-            foreach (DataGridViewRow row in tableau.Rows)
+            foreach (DataGridViewRow row in lignes)
             {
-                progressBar1.Value++; // تحديث الشريط لكل جهاز
-                Application.DoEvents();
+                string ip = row.Cells[1].Value?.ToString().Trim();
+                string portStr = row.Cells[3].Value?.ToString().Trim();
 
-                if (row.Cells[0].Value?.ToString().Trim().ToUpper() == "O")
+                if (string.IsNullOrEmpty(ip) || !int.TryParse(portStr, out int port))
                 {
-                    string ip = row.Cells[1].Value?.ToString().Trim();
-                    string portStr = row.Cells[3].Value?.ToString().Trim();
-                    if (!int.TryParse(portStr, out int port))
-                    {
-                        MessageBox.Show("⚠️ رقم المنفذ غير صحيح في أحد الصفوف.");
-                        continue;
-                    }
+                    XtraMessageBox.Show("⚠️ بيانات الاتصال غير صحيحة لأحد الأجهزة (IP أو المنفذ).", "تنبيه",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    continue;
+                }
 
+                try
+                {
                     if (!zkDevice.Connect_Net(ip, port))
                     {
                         int err = 0;
                         zkDevice.GetLastError(ref err);
-                        MessageBox.Show($"❌ فشل الاتصال بالجهاز {ip}:{port} | كود الخطأ: {err}");
-                        MessageBox.Show($"❌ فشل الاتصال بالجهاز: {ip}:{port}");
+                        XtraMessageBox.Show($"❌ فشل الاتصال بالجهاز {ip}:{port} | كود الخطأ: {err}", "Erreur",
+                                            MessageBoxButtons.OK, MessageBoxIcon.Error);
                         continue;
                     }
 
-                    zkDevice.EnableDevice(1, false); // تعطيل الجهاز مؤقتًا
-                    zkDevice.ReadGeneralLogData(1); // تحميل البيانات
-
-                    string sEnrollNumber;
-                    int idwVerifyMode, idwInOutMode, idwYear, idwMonth, idwDay, idwHour, idwMinute, idwSecond;
-                    int idwWorkcode = 0;
-
-                    while (zkDevice.SSR_GetGeneralLogData(1, out sEnrollNumber, out idwVerifyMode, out idwInOutMode,
-                                                          out idwYear, out idwMonth, out idwDay,
-                                                          out idwHour, out idwMinute, out idwSecond,
-                                                          ref idwWorkcode))
-                    {
-                        DateTime dateTime = new DateTime(idwYear, idwMonth, idwDay, idwHour, idwMinute, idwSecond);
-                        allData.Rows.Add(sEnrollNumber, dateTime.ToShortDateString(), dateTime.ToShortTimeString());
-
-                    }
+                    zkDevice.EnableDevice(1, false);        // تعطيل الجهاز مؤقتاً أثناء القراءة
+                    LireLogs(allData, ref dateInvalide);
 
                     row.Cells[0].ReadOnly = true;
                     row.DefaultCellStyle.BackColor = Color.Lime;
+                    appareilsOk++;
+                }
+                catch (Exception ex)
+                {
+                    XtraMessageBox.Show($"خطأ في الجهاز {ip}: {ex.Message}", "Erreur",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    // دائماً: نعيد تفعيل الجهاز ونقطع الاتصال، حتى عند الاستثناء أو continue
+                    try { zkDevice.EnableDevice(1, true); } catch { }
+                    try { zkDevice.Disconnect(); } catch { }
 
-                    zkDevice.EnableDevice(1, true);
-                    zkDevice.Disconnect(); // فصل الاتصال بالجهاز الحالي للانتقال للتالي
+                    if (progressBar1.Value < progressBar1.Maximum) progressBar1.Value++;
+                    Application.DoEvents();
                 }
             }
 
-            // عرض جميع البيانات بعد الانتهاء من قراءة كل الأجهزة
-            gridControl1.DataSource = allData;
+            AfficherLogs(allData);
 
-            // حفظ البيانات في قاعدة البيانات داخل جدول chargement_pointage 
-            // ... بعد انتهاء حلقة جلب البيانات من الأجهزة وملء allData ...
-
-            // 1. التأكد من تهيئة إعدادات الاتصال (يجلب البيانات من Registry)
-            //DevPointage.ConnectSqlServer.Initialized();
-            // --- إعداد شريط التقدم لعملية الحفظ في قاعدة البيانات ---
-            if (allData.Rows.Count > 0)
-            {
-                int savedCount = 0;
-                progressBar1.Value = 0;
-                progressBar1.Maximum = allData.Rows.Count;
-                // 2. البدء في عملية الحفظ لكل سجل في allData
-                foreach (DataRow row in allData.Rows)
-            {
-                    progressBar1.Value++;
-                    Application.DoEvents();
-                    // استعلام الإدخال مع التحقق من عدم التكرار (UPSERT pattern)
-                    string query = @"
-        IF NOT EXISTS (SELECT 1 FROM CHARGEMENT_POITEUSE 
-                       WHERE MATRI = @matri 
-                       AND DATE_POINTAGE = @dateP 
-                       AND HEURS_POINTAGE = @hourP)
-        BEGIN
-            INSERT INTO CHARGEMENT_POITEUSE (MATRI, DATE_POINTAGE, HEURS_POINTAGE, DATE_TELECHARGEMENT)
-            VALUES (@matri, @dateP, @hourP, GETDATE())
-        END";
-
-                // تجهيز البارامترات لتجنب SQL Injection
-                SqlParameter[] parameters = {
-        new SqlParameter("@matri", row["Matricule"].ToString().Trim()),
-        new SqlParameter("@dateP", SqlDbType.Date) { Value = DateTime.Parse(row["Date_Pointage"].ToString()) },
-        new SqlParameter("@hourP", row["Heure_Pointage"].ToString().Trim())
-    };
-
-                // تنفيذ العملية باستخدام الكلاس الخاص بك
-                int result = DevPointage.ConnectSqlServer.ExecuteNonQuery(query, parameters);
-
-                if (result > 0) savedCount++;
-            }
-                progressBar1.Visible = false;
-                MessageBox.Show($"✅ تم الحفظ بنجاح!\nعدد السجلات الجديدة المضافة: {savedCount}",
-                            "إتمام العملية", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            else
+            if (allData.Rows.Count == 0)
             {
                 progressBar1.Visible = false;
-                MessageBox.Show("⚠️ لا توجد بيانات جديدة لتحميلها.");
+                XtraMessageBox.Show(appareilsOk == 0
+                                        ? "⚠️ لم يتم تحميل بيانات من أي جهاز."
+                                        : "⚠️ لا توجد بيانات في الأجهزة المحددة.",
+                                    "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
             }
+
+            if (!SauvegarderPointages(allData, out int nouveaux, out int doublons, out int invalides, out string erreur))
+            {
+                XtraMessageBox.Show($"توقف الحفظ بسبب خطأ في قاعدة البيانات:\n{erreur}\n\nتم حفظ {nouveaux} سجل قبل التوقف.",
+                                    "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            XtraMessageBox.Show(
+                $"✅ العملية مكتملة!\n✔ سجلات جديدة: {nouveaux}\n✖ سجلات مكررة: {doublons}" +
+                (invalides + dateInvalide > 0 ? $"\n⚠️ سجلات غير صالحة (لم تُحفظ): {invalides + dateInvalide}" : ""),
+                "إتمام العملية", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void bt_telechargerAttlog_Click(object sender, EventArgs e)
         {
-            // 1. إعداد نافذة اختيار الملف
-            OpenFileDialog openFileDialog = new OpenFileDialog();
-            openFileDialog.Filter = "DAT Files (*.dat)|*.dat|Text Files (*.txt)|*.txt|All Files (*.*)|*.*";
-            openFileDialog.Title = "Sélectionner le fichier des pointages (attlog)";
-
-            if (openFileDialog.ShowDialog() == DialogResult.OK)
+            using (OpenFileDialog openFileDialog = new OpenFileDialog())
             {
-                string filePath = openFileDialog.FileName; // المسار الذي اختاره المستخدم
-                DataTable dt = new DataTable();
+                openFileDialog.Filter = "DAT Files (*.dat)|*.dat|Text Files (*.txt)|*.txt|All Files (*.*)|*.*";
+                openFileDialog.Title = "Sélectionner le fichier des pointages (attlog)";
 
-                dt.Columns.Add("Matricule");
-                dt.Columns.Add("Date_Pointage");
-                dt.Columns.Add("Heure_Pointage");
+                if (openFileDialog.ShowDialog() != DialogResult.OK) return;
+
+                string filePath = openFileDialog.FileName;
+                DataTable dt = NouvelleTableLogs();
+                int lignesInvalides = 0;
+
+                string[] formats =
+                {
+            "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd H:mm:ss", "yyyy-MM-dd HH:mm",
+            "yyyy/MM/dd HH:mm:ss"
+        };
 
                 try
                 {
-                    // 2. قراءة الأسطر وتجهيز الـ ProgressBar
                     var lignes = File.ReadAllLines(filePath);
-                    int totalLines = lignes.Length;
 
                     progressBar1.Minimum = 0;
-                    progressBar1.Maximum = totalLines;
+                    progressBar1.Maximum = Math.Max(lignes.Length, 1);
                     progressBar1.Value = 0;
                     progressBar1.Visible = true;
 
-                    // المرحلة الأولى: قراءة الملف وملء DataTable
                     foreach (string ligne in lignes)
                     {
-                        progressBar1.Value++;
+                        if (progressBar1.Value < progressBar1.Maximum) progressBar1.Value++;
                         if (string.IsNullOrWhiteSpace(ligne)) continue;
 
                         string[] parties = ligne.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (parties.Length >= 2)
+                        if (parties.Length < 2) { lignesInvalides++; continue; }
+
+                        string matricule = parties[0].Trim();
+                        string fullDateTimeStr = parties[1].Trim();
+                        if (parties.Length >= 3) fullDateTimeStr += " " + parties[2].Trim();
+
+                        if (DateTime.TryParseExact(fullDateTimeStr, formats, CultureInfo.InvariantCulture,
+                                                   DateTimeStyles.None, out DateTime dateHeure))
                         {
-                            string matricule = parties[0].Trim();
-                            string fullDateTimeStr = parties[1].Trim();
-                            if (parties.Length >= 3) fullDateTimeStr += " " + parties[2].Trim();
-
-                            if (DateTime.TryParse(fullDateTimeStr, out DateTime dateHeure))
-                            {
-                                dt.Rows.Add(matricule, dateHeure.ToString("yyyy-MM-dd"), dateHeure.ToString("HH:mm:ss"));
-                            }
+                            dt.Rows.Add(matricule, dateHeure.Date,
+                                        dateHeure.ToString("HH:mm", CultureInfo.InvariantCulture));
                         }
+                        else
+                        {
+                            lignesInvalides++;
+                        }
+
                         Application.DoEvents();
                     }
 
-                    gridControl1.DataSource = dt;
+                    AfficherLogs(dt);
 
-                    // المرحلة الثانية: الحفظ في قاعدة البيانات
-                    int savedCount = 0;
-                    progressBar1.Value = 0;
-                    progressBar1.Maximum = dt.Rows.Count;
-
-                    foreach (DataRow row in dt.Rows)
+                    if (dt.Rows.Count == 0)
                     {
-                        progressBar1.Value++;
-
-                        string query = @"
-                    IF NOT EXISTS (SELECT 1 FROM CHARGEMENT_POITEUSE 
-                                   WHERE MATRI = @matri 
-                                   AND DATE_POINTAGE = @dateP 
-                                   AND HEURS_POINTAGE = @hourP)
-                    BEGIN
-                        INSERT INTO CHARGEMENT_POITEUSE (MATRI, DATE_POINTAGE, HEURS_POINTAGE, DATE_TELECHARGEMENT)
-                        VALUES (@matri, @dateP, @hourP, GETDATE())
-                    END";
-
-                        SqlParameter[] parameters = {
-                    new SqlParameter("@matri", row["Matricule"].ToString().Trim()),
-                    new SqlParameter("@dateP", SqlDbType.Date) { Value = DateTime.Parse(row["Date_Pointage"].ToString()) },
-                    new SqlParameter("@hourP", row["Heure_Pointage"].ToString().Trim())
-                };
-
-                        int result = DevPointage.ConnectSqlServer.ExecuteNonQuery(query, parameters);
-                        if (result > 0) savedCount++;
-
-                        Application.DoEvents();
+                        progressBar1.Visible = false;
+                        XtraMessageBox.Show("لا توجد أسطر صالحة في الملف.", "Information",
+                                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
                     }
 
-                    progressBar1.Visible = false;
-                    MessageBox.Show($"✅ تم تحميل الملف: {Path.GetFileName(filePath)}\nعدد السجلات الجديدة: {savedCount}",
-                                    "نجاح العملية", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (!SauvegarderPointages(dt, out int nouveaux, out int doublons, out int invalides, out string erreur))
+                    {
+                        XtraMessageBox.Show($"توقف الحفظ بسبب خطأ في قاعدة البيانات:\n{erreur}\n\nتم حفظ {nouveaux} سجل قبل التوقف.",
+                                            "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+
+                    int nonSauves = invalides + lignesInvalides;
+                    XtraMessageBox.Show(
+                        $"✅ تم تحميل الملف: {Path.GetFileName(filePath)}\n✔ جديد: {nouveaux} | ✖ مكرر: {doublons}" +
+                        (nonSauves > 0 ? $"\n⚠️ أسطر غير صالحة (لم تُحفظ): {nonSauves}" : ""),
+                        "نجاح العملية", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
                     progressBar1.Visible = false;
-                    MessageBox.Show($"خطأ أثناء المعالجة: {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    XtraMessageBox.Show($"خطأ أثناء المعالجة: {ex.Message}", "Erreur",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
@@ -357,42 +286,114 @@ namespace DevPointage
 
         private void bt_supprimer_Click(object sender, EventArgs e)
         {
-            supprimerPointeuse(tableau.CurrentRow.Cells["ADRESSE_IP"].Value.ToString());
-            Form4_Load(null, null); // إعادة تحميل البيانات بعد الحذف
+            if (tableau.CurrentRow == null)
+            {
+                XtraMessageBox.Show("حدّد جهازاً من القائمة.", "تنبيه",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            supprimerPointeuse(tableau.CurrentRow.Cells["ADRESSE_IP"].Value.ToString());   // تعيد التحميل بنفسها عند النجاح
         }
 
         private void btnSupprimerLogs_Click(object sender, EventArgs e)
         {
-            // ✅ تأكيد الحذف
-            var result = XtraMessageBox.Show("هل أنت متأكد أنك تريد حذف سجلات الحضور من الجهاز؟",
-                                              "تأكيد الحذف", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            var lignes = LignesSelectionnees();
+            if (lignes.Count == 0)
+            {
+                XtraMessageBox.Show("حدّد جهازاً واحداً على الأقل.", "تنبيه",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var result = XtraMessageBox.Show(
+                "سيتم أولاً تحميل سجلات كل جهاز محدد وحفظها في قاعدة البيانات، ثم مسحها من الجهاز.\n" +
+                "المسح من الجهاز غير قابل للتراجع.\n\nهل تريد المتابعة؟",
+                "تأكيد المسح", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (result != DialogResult.Yes) return;
 
-            foreach (DataGridViewRow row in tableau.Rows)
+            foreach (DataGridViewRow row in lignes)
             {
-                if (row.Cells[0].Value?.ToString().Trim().ToUpper() == "O")
-                {
-                    if (zkDevice.ClearGLog(1)) // رقم الجهاز غالبًا 1
-                    {
-                        zkDevice.RefreshData(1); // لتحديث البيانات داخل الجهاز بعد الحذف
-                        row.Cells[0].ReadOnly = true;
-                        row.DefaultCellStyle.BackColor = Color.Lime;
+                string ip = row.Cells[1].Value?.ToString().Trim();
+                string portStr = row.Cells[3].Value?.ToString().Trim();
 
-                        MessageBox.Show("✅ تم حذف سجلات الحضور من الجهاز بنجاح");
+                if (string.IsNullOrEmpty(ip) || !int.TryParse(portStr, out int port))
+                {
+                    XtraMessageBox.Show("⚠️ بيانات الاتصال غير صحيحة لأحد الأجهزة (IP أو المنفذ).", "تنبيه",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    continue;
+                }
+
+                try
+                {
+                    if (!zkDevice.Connect_Net(ip, port))
+                    {
+                        int err = 0;
+                        zkDevice.GetLastError(ref err);
+                        XtraMessageBox.Show($"❌ فشل الاتصال بالجهاز {ip}:{port} | كود الخطأ: {err}", "Erreur",
+                                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        continue;
+                    }
+
+                    zkDevice.EnableDevice(1, false);   // يمنع وصول بصمات جديدة أثناء العملية
+
+                    // 1) قراءة السجلات
+                    DataTable logs = NouvelleTableLogs();
+                    int dateInvalide = 0;
+                    LireLogs(logs, ref dateInvalide);
+
+                    // 2) الحفظ في القاعدة
+                    int invalides = 0;
+                    if (logs.Rows.Count > 0)
+                    {
+                        if (!SauvegarderPointages(logs, out int nouveaux, out int doublons, out invalides, out string erreur))
+                        {
+                            XtraMessageBox.Show($"{ip} : فشل الحفظ في القاعدة، لم يُمسح شيء من الجهاز.\n{erreur}",
+                                                "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            continue;
+                        }
+                    }
+
+                    // 3) لا نمسح إن وُجد سجل لم يُحفظ (تاريخ تالف أو رقم مستخدم أطول من 5 خانات)
+                    if (dateInvalide > 0 || invalides > 0)
+                    {
+                        XtraMessageBox.Show(
+                            $"{ip} : يوجد {dateInvalide + invalides} سجل غير صالح لم يُحفظ، لذلك لم يُمسح شيء من الجهاز.",
+                            "تنبيه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        continue;
+                    }
+
+                    // 4) المسح
+                    if (zkDevice.ClearGLog(1))
+                    {
+                        zkDevice.RefreshData(1);
+                        row.DefaultCellStyle.BackColor = Color.Lime;
+                        XtraMessageBox.Show($"✅ {ip} : تم حفظ {logs.Rows.Count} سجل ثم مسحها من الجهاز.",
+                                            "Succès", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                     else
                     {
-                        row.Cells[0].ReadOnly = true;
-                        row.DefaultCellStyle.BackColor = Color.Lime;
-
-                        MessageBox.Show("❌ فشل في حذف سجلات الحضور");
+                        XtraMessageBox.Show($"⚠️ {ip} : تم حفظ السجلات لكن فشل مسحها من الجهاز.",
+                                            "تنبيه", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
+                }
+                catch (Exception ex)
+                {
+                    XtraMessageBox.Show($"خطأ في الجهاز {ip}: {ex.Message}", "Erreur",
+                                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    try { zkDevice.EnableDevice(1, true); } catch { }
+                    try { zkDevice.Disconnect(); } catch { }
                 }
             }
         }
 
         private void tableau_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
         {
+            if (e.RowIndex < 0) return;
+
             Form18 fn_ajouterpointeuse = new Form18();
             Form18.insertion_modification = 1; // وضع التعديل
             fn_ajouterpointeuse.txt_ip.Text = tableau.Rows[e.RowIndex].Cells["ADRESSE_IP"].Value.ToString();
@@ -463,6 +464,126 @@ namespace DevPointage
         {
             try { zkDevice?.Disconnect(); } catch { }
             base.OnFormClosing(e);
+        }
+        // جدول التمريرات: التاريخ من نوع DateTime حقيقي (لا نص بصيغة اللغة ثم قراءته من جديد)
+        private DataTable NouvelleTableLogs()
+        {
+            DataTable dt = new DataTable();
+            dt.Columns.Add("Matricule", typeof(string));
+            dt.Columns.Add("Date_Pointage", typeof(DateTime));
+            dt.Columns.Add("Heure_Pointage", typeof(string));
+            return dt;
+        }
+
+        // الأجهزة التي حدّدها المستخدم بالـ CheckBox (القيمة "O")
+        private List<DataGridViewRow> LignesSelectionnees()
+        {
+            var res = new List<DataGridViewRow>();
+            foreach (DataGridViewRow row in tableau.Rows)
+            {
+                if (row.IsNewRow) continue;
+                if (row.Cells[0].Value?.ToString().Trim().ToUpper() == "O") res.Add(row);
+            }
+            return res;
+        }
+
+        // يقرأ كل سجلات الجهاز المتصل حالياً (الاتصال وتعطيل الجهاز مسؤولية المستدعي)
+        private void LireLogs(DataTable cible, ref int dateInvalide)
+        {
+            zkDevice.ReadGeneralLogData(1);
+
+            string sEnrollNumber;
+            int idwVerifyMode, idwInOutMode, idwYear, idwMonth, idwDay, idwHour, idwMinute, idwSecond;
+            int idwWorkcode = 0;
+
+            while (zkDevice.SSR_GetGeneralLogData(1, out sEnrollNumber, out idwVerifyMode, out idwInOutMode,
+                                                  out idwYear, out idwMonth, out idwDay,
+                                                  out idwHour, out idwMinute, out idwSecond,
+                                                  ref idwWorkcode))
+            {
+                DateTime dateTime;
+                try { dateTime = new DateTime(idwYear, idwMonth, idwDay, idwHour, idwMinute, idwSecond); }
+                catch (ArgumentOutOfRangeException) { dateInvalide++; continue; }   // سجل بتاريخ تالف
+
+                // الساعة بصيغة HH:mm (5 خانات) لأن العمود HEURS_POINTAGE من نوع varchar(5)
+                cible.Rows.Add(sEnrollNumber.Trim(), dateTime.Date,
+                               dateTime.ToString("HH:mm", CultureInfo.InvariantCulture));
+            }
+        }
+
+        // يعرض التمريرات في الشبكة بتاريخ مقروء
+        private void AfficherLogs(DataTable dt)
+        {
+            gridControl1.DataSource = dt;
+
+            var c = gridView1.Columns["Date_Pointage"];
+            if (c != null)
+            {
+                c.DisplayFormat.FormatType = DevExpress.Utils.FormatType.DateTime;
+                c.DisplayFormat.FormatString = "dd/MM/yyyy";
+            }
+            gridView1.BestFitColumns();
+        }
+
+        // تحفظ التمريرات: تعدّ الجديد والمكرر وغير الصالح، وتتوقف عند أول خطأ في القاعدة
+        private bool SauvegarderPointages(DataTable dt, out int nouveaux, out int doublons,
+                                          out int invalides, out string erreur)
+        {
+            nouveaux = 0; doublons = 0; invalides = 0; erreur = null;
+
+            string query = @"
+        IF NOT EXISTS (SELECT 1 FROM CHARGEMENT_POITEUSE
+                       WHERE MATRI = @matri AND DATE_POINTAGE = @dateP AND HEURS_POINTAGE = @hourP)
+        BEGIN
+            INSERT INTO CHARGEMENT_POITEUSE (MATRI, DATE_POINTAGE, HEURS_POINTAGE, DATE_TELECHARGEMENT)
+            VALUES (@matri, @dateP, @hourP, GETDATE())
+        END";
+
+            progressBar1.Minimum = 0;
+            progressBar1.Maximum = Math.Max(dt.Rows.Count, 1);
+            progressBar1.Value = 0;
+            progressBar1.Visible = true;
+
+            try
+            {
+                foreach (DataRow row in dt.Rows)
+                {
+                    string matricule = row["Matricule"]?.ToString().Trim();
+                    string heure = row["Heure_Pointage"]?.ToString().Trim();
+
+                    // MATRI من نوع char(5): رقم أطول لا يمكن حفظه
+                    if (string.IsNullOrEmpty(matricule) || matricule.Length > 5
+                        || row["Date_Pointage"] == DBNull.Value || string.IsNullOrEmpty(heure))
+                    {
+                        invalides++;
+                    }
+                    else
+                    {
+                        SqlParameter[] parameters = {
+                    // نفس نوع العمود تماماً، فلا يُحوَّل العمود إلى nvarchar عند كل مقارنة
+                    new SqlParameter("@matri", SqlDbType.Char, 5) { Value = matricule },
+                    new SqlParameter("@dateP", SqlDbType.Date) { Value = Convert.ToDateTime(row["Date_Pointage"]).Date },
+                    new SqlParameter("@hourP", SqlDbType.VarChar, 5) { Value = heure }
+                };
+
+                        if (!ConnectSqlServer.TryExecuteNonQuery(query, parameters, out int rows, out string err))
+                        {
+                            erreur = err;
+                            return false;      // نتوقف: لا آلاف الرسائل
+                        }
+
+                        if (rows > 0) nouveaux++; else doublons++;
+                    }
+
+                    if (progressBar1.Value < progressBar1.Maximum) progressBar1.Value++;
+                    Application.DoEvents();
+                }
+                return true;
+            }
+            finally
+            {
+                progressBar1.Visible = false;
+            }
         }
     }
 }
